@@ -1,6 +1,6 @@
 // Above the station: a frozen lake under an aurora. The title screen and the release ending live here.
 import * as THREE from "three"
-import { blendOverlay, color, dot, exp, abs, float, floor, Fn, fract, max, mix, normalize, positionLocal, pow, reflector, sin, smoothstep, step, uniform, vec2, vec3 } from "three/tsl"
+import { blendOverlay, color, dot, exp, abs, float, floor, Fn, fract, max, mix, normalize, positionLocal, pow, reflector, sin, smoothstep, step, uniform, uv, vec2, vec3 } from "three/tsl"
 
 import { motes } from "./particles.js"
 import { surfaces } from "./textures.js"
@@ -46,6 +46,22 @@ function skyMaterial(T, boost) {
   return m
 }
 
+/** A curtain of aurora: a bent ribbon, green at its sharp lower hem, violet as it fades upward, with rays. */
+function ribbonMaterial(T, boost, seed) {
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false })
+  m.colorNode = Fn(() => {
+    const u = uv()
+    const rays = noise(vec2(u.x.mul(110).add(seed * 13), T.mul(0.2))).mul(0.7).add(0.3)
+    const fold = fbm(vec2(u.x.mul(5).add(seed).add(T.mul(0.035)), T.mul(0.02).add(seed)))
+    const lift = noise(vec2(u.x.mul(4).add(seed), seed)).mul(0.3) // a ragged hem, not a ruler line
+    const hem = smoothstep(lift, lift.add(0.06), u.y).mul(pow(float(1).sub(u.y), 1.8))
+    const ends = smoothstep(0, 0.15, u.x).mul(smoothstep(1, 0.85, u.x))
+    const col = mix(vec3(0.08, 1, 0.5), vec3(0.6, 0.18, 0.85), smoothstep(0.3, 0.95, u.y))
+    return col.mul(hem).mul(rays).mul(fold.mul(fold).mul(1.7)).mul(ends).mul(boost.mul(0.7).add(0.5))
+  })()
+  return m
+}
+
 export function makeSky(renderer, quality) {
   const scene = new THREE.Scene()
   scene.fog = new THREE.FogExp2(0x02060c, 0.006)
@@ -55,6 +71,25 @@ export function makeSky(renderer, quality) {
   const T = uniform(0)
   const boost = uniform(0)
   scene.add(new THREE.Mesh(new THREE.SphereGeometry(500, 48, 24), skyMaterial(T, boost)))
+
+  // aurora curtains with depth: three ribbons, two layers each, so they slide past each other as the camera moves
+  const ribbons = []
+  for (const [i, [z, y, w, h, x]] of [[-170, 24, 320, 70, -30], [-220, 34, 400, 95, 40], [-275, 46, 480, 120, -10]].entries()) {
+    for (const layer of [0, 1]) {
+      const geo = new THREE.PlaneGeometry(w, h, 96, 1)
+      const p = geo.attributes.position
+      for (let k = 0; k < p.count; k++) {
+        const u = p.getX(k) / w
+        p.setZ(k, Math.sin(u * 7 + i * 2) * 18 + u * u * 120)
+      }
+      geo.translate(0, h / 2, 0)
+      const mesh = new THREE.Mesh(geo, ribbonMaterial(T, boost, i * 3.1 + layer * 0.7))
+      mesh.position.set(x + layer * 9, y + layer * 4, z - layer * 8)
+      mesh.renderOrder = -1
+      scene.add(mesh)
+      ribbons.push({ mesh, x: mesh.position.x, phase: i + layer })
+    }
+  }
 
   // the lake: a mirror under a skin of frost
   const size = 1200
@@ -168,6 +203,7 @@ export function makeSky(renderer, quality) {
   let releaseT = -1
   function update(t, dt) {
     T.value = t
+    for (const r of ribbons) r.mesh.position.x = r.x + Math.sin(t * 0.025 + r.phase) * 10
     beacon.visible = Math.sin(t * 2.2) > 0.6
     snow.tick(t)
     for (const L of lights) {
@@ -186,9 +222,10 @@ export function makeSky(renderer, quality) {
   /** Camera paths. mode: "title" | "release" */
   function shot(mode, t) {
     if (mode === "title") {
-      const k = t * 0.02
-      camera.position.set(Math.sin(k) * 14, 3.2 + Math.sin(t * 0.1) * 0.3, -6 + Math.cos(k) * 6)
-      camera.lookAt(0, 9, -60)
+      // a slow glide over the ice that keeps well clear of the station, panning along the aurora
+      const k = t * 0.03
+      camera.position.set(Math.sin(k) * 18, 2.6 + Math.sin(k * 2) * 0.6, -4 + Math.cos(k) * 9)
+      camera.lookAt(Math.sin(k * 0.7) * 12, 11, -70)
     } else {
       const k = Math.max(0, t - releaseT)
       camera.position.set(-8, 2.5 + k * 0.25, 2 - k * 0.2)

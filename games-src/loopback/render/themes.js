@@ -1,6 +1,7 @@
 // How each part of Ayaz Station looks: tints, fog, light colours, signage.
 // lamp: ceiling fixture colour; glow: trim and accent light; key: the main shadowed light.
 // grade: display-space lift rgb, gain rgb, saturation. wet: how much of the floor takes reflections.
+// ice: how far the lake has got in (icicles, frost, crust). fx: steam, drips, sparks, dust.
 
 export const THEMES = {
   medbay: {
@@ -8,6 +9,7 @@ export const THEMES = {
     fog: 0x0a1219, fogDensity: 0.05, lamp: 0xd8ecff, glow: 0x7fd4ff, key: 0xe2f0ff, keyPower: 900,
     ambient: [0x26384a, 0x0b0e12, 0.55], exposure: 0.9, flicker: true,
     grade: [0, 0.01, 0.02, 0.98, 1, 1.04, 0.9], wet: 0.2,
+    ice: 0, fx: ["sparks"],
     sign: ["MEDBAY 02", "TIBBİ BİRİM · AYAZ İSTASYONU"],
   },
   lab: {
@@ -15,6 +17,7 @@ export const THEMES = {
     fog: 0x061016, fogDensity: 0.045, lamp: 0xbfe6ff, glow: 0x5ce1ff, key: 0xcfeaff, keyPower: 700,
     ambient: [0x1c3242, 0x07090b, 0.5], exposure: 0.99,
     grade: [0, 0.012, 0.02, 0.96, 1, 1.05, 0.95], wet: 0.3,
+    ice: 0, fx: [],
     sign: ["LOOPBACK LAB", "GERİ DÖNGÜ LABORATUVARI"],
   },
   habitat: {
@@ -22,6 +25,7 @@ export const THEMES = {
     fog: 0x140e0a, fogDensity: 0.04, lamp: 0xffd2a0, glow: 0xffa050, key: 0xffd9b0, keyPower: 900,
     ambient: [0x3a2a1c, 0x0d0907, 0.55], exposure: 0.95,
     grade: [0.02, 0.01, 0, 1.05, 1, 0.92, 1], wet: 0.25,
+    ice: 0, fx: ["steam"],
     sign: ["HABITAT RING", "YAŞAM HALKASI"],
   },
   airlock: {
@@ -29,6 +33,7 @@ export const THEMES = {
     fog: 0x0e0d0a, fogDensity: 0.045, lamp: 0xffd88a, glow: 0xffb21f, key: 0xffe2a8, keyPower: 800,
     ambient: [0x2e2a1e, 0x0a0907, 0.5], exposure: 0.95,
     grade: [0.02, 0.012, 0, 1.06, 1, 0.9, 0.95], wet: 0.4,
+    ice: 0.35, fx: ["drips"],
     sign: ["AIRLOCK B", "HAVA KİLİDİ B"],
   },
   hydro: {
@@ -36,6 +41,7 @@ export const THEMES = {
     fog: 0x07120b, fogDensity: 0.04, lamp: 0xd6ffc8, glow: 0xb36bff, key: 0xe8ffe0, keyPower: 1000,
     ambient: [0x1f3a26, 0x070b08, 0.5], exposure: 0.95,
     grade: [0, 0.015, 0.008, 0.97, 1.04, 0.97, 1.05], wet: 0.7,
+    ice: 0, fx: ["steam", "drips"],
     sign: ["HYDROPONICS", "HİDROPONİK SERA"],
   },
   power: {
@@ -43,6 +49,7 @@ export const THEMES = {
     fog: 0x081008, fogDensity: 0.045, lamp: 0xe8ffd8, glow: 0x5dff9a, key: 0xeaffe0, keyPower: 750,
     ambient: [0x1e3324, 0x060a07, 0.5], exposure: 0.97, flicker: true,
     grade: [0, 0.014, 0.004, 0.97, 1.04, 0.96, 0.95], wet: 0.45,
+    ice: 0, fx: ["steam", "sparks"],
     sign: ["GENERATOR HALL", "JENERATÖR SALONU"],
   },
   optics: {
@@ -50,6 +57,7 @@ export const THEMES = {
     fog: 0x0c0608, fogDensity: 0.05, lamp: 0xa8c8e0, glow: 0x4fd6ff, key: 0xb8d6ee, keyPower: 450,
     ambient: [0x241820, 0x060405, 0.45], exposure: 1.03,
     grade: [0.012, 0, 0.012, 1, 0.97, 1.04, 1], wet: 0.3,
+    ice: 0, fx: [],
     sign: ["OPTICS", "OPTİK LABORATUVARI"],
   },
   vault: {
@@ -57,6 +65,7 @@ export const THEMES = {
     fog: 0x060b12, fogDensity: 0.05, lamp: 0x9fc6ff, glow: 0x4f8cff, key: 0xbfd6ff, keyPower: 600,
     ambient: [0x18263a, 0x05070a, 0.45], exposure: 0.99,
     grade: [0, 0.005, 0.02, 0.95, 0.98, 1.06, 0.9], wet: 0.3,
+    ice: 0.15, fx: [],
     sign: ["SAMPLE VAULT", "NUMUNE KASASI"],
   },
   crossfire: {
@@ -64,6 +73,7 @@ export const THEMES = {
     fog: 0x0e0708, fogDensity: 0.05, lamp: 0xc0d4e4, glow: 0x3fe0c8, key: 0xd0e0ee, keyPower: 600,
     ambient: [0x2a1a1e, 0x070505, 0.45], exposure: 0.99,
     grade: [0.015, 0, 0, 1.04, 0.97, 0.97, 1], wet: 0.35,
+    ice: 0, fx: ["sparks"],
     sign: ["SECURITY GATE", "GÜVENLİK KAPISI"],
   },
   relay: {
@@ -71,6 +81,7 @@ export const THEMES = {
     fog: 0x10060a, fogDensity: 0.05, lamp: 0xd8d0e8, glow: 0xff4f7a, key: 0xe6dcf2, keyPower: 550,
     ambient: [0x2e1a24, 0x080406, 0.45], exposure: 1.01,
     grade: [0.018, 0, 0.008, 1.05, 0.96, 1, 1], wet: 0.3,
+    ice: 0.25, fx: [],
     sign: ["SIGNAL RELAY", "SİNYAL RÖLESİ"],
   },
   antechamber: {
@@ -78,6 +89,7 @@ export const THEMES = {
     fog: 0x070a14, fogDensity: 0.04, lamp: 0xb7c4ff, glow: 0x8a7dff, key: 0xc8d0ff, keyPower: 900,
     ambient: [0x1d2240, 0x05060a, 0.5], exposure: 0.99,
     grade: [0.008, 0.004, 0.02, 1, 0.97, 1.05, 0.95], wet: 0.3,
+    ice: 0.4, fx: [],
     sign: ["CORE ACCESS", "ÇEKİRDEK ERİŞİMİ"],
   },
   well: {
@@ -85,6 +97,7 @@ export const THEMES = {
     fog: 0x050a10, fogDensity: 0.045, lamp: 0x9fd0ff, glow: 0x6fc8ff, key: 0xa8d8ff, keyPower: 700,
     ambient: [0x16283a, 0x04070a, 0.45], exposure: 1.03,
     grade: [0, 0.01, 0.02, 0.94, 1, 1.06, 0.92], wet: 0.8,
+    ice: 0.6, fx: ["drips", "steam"],
     sign: ["THE WELL", "KUYU"],
   },
   cold: {
@@ -92,6 +105,7 @@ export const THEMES = {
     fog: 0x0a1420, fogDensity: 0.055, lamp: 0xe6f6ff, glow: 0x9fe6ff, key: 0xf0faff, keyPower: 800,
     ambient: [0x2a3e52, 0x080c12, 0.6], exposure: 0.92,
     grade: [0, 0.008, 0.024, 0.94, 1, 1.08, 0.75], wet: 0.35, // drier than its look suggests: the lobby curtain smeared across a wetter floor
+    ice: 1, fx: ["dust"],
     sign: ["COLD STORAGE", "SOĞUK DEPO"],
   },
   core: {
@@ -99,6 +113,7 @@ export const THEMES = {
     fog: 0x0a0812, fogDensity: 0.03, lamp: 0xe8dcff, glow: 0xb49bff, key: 0xf0e6ff, keyPower: 1200,
     ambient: [0x2a2040, 0x06050a, 0.5], exposure: 0.95,
     grade: [0.012, 0.006, 0.02, 1.02, 0.98, 1.06, 1.05], wet: 0.25,
+    ice: 0.2, fx: [],
     sign: ["LATTICE CORE", "ÇEKİRDEK"],
   },
 }

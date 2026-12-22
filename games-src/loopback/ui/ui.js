@@ -100,7 +100,7 @@ export function makeUI(state) {
     const nav = $(".menu", title)
     nav.innerHTML = ""
     for (const it of items) {
-      const b = el(`<button type="button">${icon("chevron")}<span>${it.label}</span>${it.sub ? `<span class="sub">${it.sub}</span>` : ""}</button>`)
+      const b = el(`<button type="button">${icon("chevron")}<span>${it.label}</span>${it.sub ? `<span class="resume-at">${it.sub}</span>` : ""}</button>`)
       b.disabled = !!it.disabled
       b.addEventListener("click", () => {
         sfx.ui()

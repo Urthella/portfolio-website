@@ -60,7 +60,7 @@ button { font: inherit; color: inherit; }
 .menu button:hover svg, .menu button:focus-visible svg { opacity: 1; transform: none; }
 .menu button:active { transform: translateX(2px); }
 .menu button[disabled] { opacity: 0.4; cursor: default; }
-.menu .sub { font-size: 13px; color: var(--mute); font-weight: 400; margin-left: auto; font-family: "Geist Mono", ui-monospace, monospace; }
+.menu .resume-at { font-size: 13px; color: var(--mute); font-weight: 400; margin-left: 4px; font-family: "Geist Mono", ui-monospace, monospace; }
 #title .foot { position: absolute; left: clamp(24px, 7vw, 120px); bottom: 28px; display: flex; gap: 18px; align-items: center; }
 .link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 2px; background: none; border: 0; color: var(--mute); cursor: pointer; font-size: 14px; text-decoration: none; }
 .link:hover { color: var(--ink); }

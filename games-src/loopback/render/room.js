@@ -4,7 +4,8 @@ import * as THREE from "three"
 import { materialColor, materialRoughness, mix, positionWorld } from "three/tsl"
 
 import { boxesGeometry, toBox } from "./boxes.js"
-import { shaftMaterial } from "./holo.js"
+import { holoMaterial, shaftMaterial } from "./holo.js"
+import { dressKit } from "./kit.js"
 import { motes } from "./particles.js"
 import { puddles } from "./post.js"
 import { screenTexture, signTexture, surfaces } from "./textures.js"
@@ -269,6 +270,8 @@ export function buildRoom(level, { quality, accent }) {
       win.position.x = s.fixed + s.dir * 0.065
     }
   }
+
+  dressKit({ level, th, B, q, group, mats, glowMat, tickers, sides, wallBehind, solidAt, solids })
 
   // the door you came in by, sealed behind you
   if (level.id !== "p1") {
@@ -710,6 +713,43 @@ function setpieces(level, { add, group, mats, lights, tickers, glowMat }) {
     group.add(l)
     lights.push(l)
     add(new THREE.CylinderGeometry(1.6, 1.9, 0.5, 32), mats.dark, 0, 0.25, -14.1).receiveShadow = true
+    // above the chamber roof, the 41 held in the lattice: three slow rings around the beam, each on a thread of light
+    const upper = add(new THREE.CylinderGeometry(0.35, 0.35, 5.6, 16, 1, true), beam.material, 0, 9.2, -14.1)
+    upper.renderOrder = 2
+    const crewMat = holoMaterial([0.6, 0.45, 1.3], 0.5) // the same light as Defne's echoes
+    const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 12, 8).translate(0, 0.78, 0), crewMat, 41)
+    const bodies = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.16, 0.8, 4, 10).translate(0, 0.08, 0), crewMat, 41)
+    const crew = Array.from({ length: 41 }, (_, i) => {
+      const ring = i < 12 ? 0 : i < 26 ? 1 : 2
+      const n = [12, 14, 15][ring]
+      const k = i - [0, 12, 26][ring]
+      return { r: 4.4 + ring * 1.5, y: 7.2 + ring * 1.5, a: (k / n) * Math.PI * 2 + ring, dir: ring % 2 ? -1 : 1, tilt: 0.25 + (i % 5) * 0.08 }
+    })
+    const threads = new THREE.BufferGeometry()
+    threads.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(41 * 6), 3))
+    const threadLines = new THREE.LineSegments(threads, new THREE.LineBasicMaterial({ color: new THREE.Color(0.5, 0.4, 1), transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false }))
+    threadLines.frustumCulled = false
+    group.add(heads, bodies, threadLines)
+    const m4 = new THREE.Matrix4()
+    const q4 = new THREE.Quaternion()
+    const e4 = new THREE.Euler()
+    const one = new THREE.Vector3(1, 1, 1)
+    const at = new THREE.Vector3()
+    tickers.push((t) => {
+      crewMat.uniforms.uTime.value = t
+      const pos = threads.attributes.position.array
+      crew.forEach((c, i) => {
+        const a = c.a + t * 0.04 * c.dir
+        at.set(Math.sin(a) * c.r, c.y + Math.sin(t * 0.6 + i) * 0.15, -14.1 + Math.cos(a) * c.r)
+        q4.setFromEuler(e4.set(-c.tilt, a + Math.PI, 0, "YXZ")) // facing the beam, leaning back into it
+        m4.compose(at, q4, one)
+        heads.setMatrixAt(i, m4)
+        bodies.setMatrixAt(i, m4)
+        pos.set([at.x, at.y + 0.4, at.z, 0, c.y + 0.6, -14.1], i * 6)
+      })
+      heads.instanceMatrix.needsUpdate = bodies.instanceMatrix.needsUpdate = true
+      threads.attributes.position.needsUpdate = true
+    })
     tickers.push((t) => {
       cage.rotation.y = t * 0.3
       cage.rotation.x = t * 0.17
