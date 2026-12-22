@@ -1,4 +1,4 @@
-import { Activity, Briefcase, FileText, Folder, Mail, Music, Newspaper, Settings, SquareTerminal } from "lucide-react"
+import { Activity, Briefcase, FileText, Folder, Gamepad2, Mail, Music, Newspaper, Settings, SquareTerminal } from "lucide-react"
 
 import type { AppDef, AppId } from "@/components/desktop/types"
 
@@ -72,6 +72,16 @@ export const APPS: Record<AppId, AppDef> = {
     tint: "from-fuchsia-500 to-purple-700",
     load: () => import("./hobbies"),
     size: { w: 760, h: 560 },
+    single: true,
+    pinned: true,
+  },
+  arcade: {
+    id: "arcade",
+    title: { en: "Arcade", tr: "Oyun Salonu" },
+    icon: Gamepad2,
+    tint: "from-cyan-500 to-indigo-700",
+    load: () => import("./arcade"),
+    size: { w: 1100, h: 720 },
     single: true,
     pinned: true,
   },

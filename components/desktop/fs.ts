@@ -1,4 +1,5 @@
 import { MEDIUM, articles as articlesEN, experiences as experiencesEN, profile } from "@/data/content"
+import { GAMES } from "@/data/games"
 import type { en, Lang } from "@/data/i18n"
 import type { AppArgs, AppId } from "@/components/desktop/types"
 
@@ -187,6 +188,7 @@ export function buildFS(c: Content, lang: Lang): FsDir {
     dir("projects", projects),
     dir("experience", experience),
     dir("writing", writing),
+    dir("games", GAMES.map((g) => file(`${g.id}.html`, { body: g.pitch[lang], open: { app: "arcade", args: { game: g.id } } }))),
     dir(".config", [dir("utkuos", [file("accent", { body: "accent color lives in Settings → Appearance", open: { app: "settings" } })])]),
     dir(".local", [dir("share", [trash])]),
     file(".bash_history", {

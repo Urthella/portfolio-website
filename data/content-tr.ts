@@ -537,6 +537,11 @@ export const tr = {
         title: "Medium'da",
         subtitle: "Güvenlik, ağ ve zanaat üzerine notlar.",
       },
+      arcade: {
+        label: "Oyun salonu",
+        title: "Biraz oyna",
+        subtitle: "Bu site için yaptığım üç oyun: 3B bir hikâye ve üzerinde çalıştığım sistemlerden çıkan iki bulmaca. Tarayıcıda çalışırlar: kurulum yok, hesap yok.",
+      },
       contact: {
         label: "İletişim",
         title: "Bir şeyler inşa edelim",

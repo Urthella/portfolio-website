@@ -3,7 +3,7 @@ import type { ComponentType } from "react"
 
 import type { Lang } from "@/data/i18n"
 
-export type AppId = "terminal" | "files" | "text" | "resume" | "mail" | "writing" | "settings" | "monitor" | "hobbies"
+export type AppId = "terminal" | "files" | "text" | "resume" | "mail" | "writing" | "settings" | "monitor" | "hobbies" | "arcade"
 
 /** What an app was opened with, e.g. `{ path: "~/projects/okut-gitsin/README.md" }` for the text viewer. */
 export type AppArgs = Record<string, string | undefined>

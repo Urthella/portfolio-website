@@ -1,0 +1,54 @@
+// Bundles LOOPBACK (three.js + game + CSS + fonts) into one self-contained HTML file.
+// Run: npm run build:loopback  →  public/games/loopback/index.html
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+
+import { build } from "esbuild"
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..")
+const src = join(root, "games-src", "loopback")
+const out = join(root, "public", "games", "loopback", "index.html")
+
+const js = await build({
+  entryPoints: [join(src, "main.js")],
+  bundle: true,
+  minify: true,
+  format: "iife",
+  target: "es2020",
+  write: false,
+  legalComments: "none",
+})
+// an inline script ends at the first "</script", wherever it appears
+const code = js.outputFiles[0].text.replaceAll("</script", "<\\/script")
+
+const font = (file) => readFileSync(join(root, "public", "games", "shared", "fonts", file)).toString("base64")
+const fonts = `
+@font-face { font-family: Geist; src: url(data:font/woff2;base64,${font("Geist-Variable.woff2")}) format("woff2"); font-weight: 100 900; font-display: block; }
+@font-face { font-family: "Geist Mono"; src: url(data:font/woff2;base64,${font("GeistMono-Variable.woff2")}) format("woff2"); font-weight: 100 900; font-display: block; }`
+const css = readFileSync(join(src, "ui", "style.css"), "utf8")
+
+const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>LOOPBACK</title>
+<meta name="description" content="A story-driven 3D puzzle game under the ice, in a single file.">
+<!--
+  LOOPBACK by Utku Demirtaş.
+  Includes three.js, Copyright 2010-2026 three.js authors, MIT License (https://github.com/mrdoob/three.js/blob/dev/LICENSE).
+  Includes Geist and Geist Mono, Copyright 2024 The Geist Project Authors, SIL Open Font License 1.1.
+-->
+<style>${fonts}
+${css}</style>
+</head>
+<body>
+<script>${code}</script>
+</body>
+</html>
+`
+mkdirSync(dirname(out), { recursive: true })
+writeFileSync(out, html)
+console.log(`LOOPBACK → ${out.replace(root, ".")} (${(statSync(out).size / 1024).toFixed(0)} KB)`)
