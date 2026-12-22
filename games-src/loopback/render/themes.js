@@ -38,6 +38,13 @@ export const THEMES = {
     grade: [0, 0.015, 0.008, 0.97, 1.04, 0.97, 1.05], wet: 0.7,
     sign: ["HYDROPONICS", "HİDROPONİK SERA"],
   },
+  power: {
+    wall: 0x7d8580, floor: 0x4f5652, ceil: 0x747c77, metal: 0x8a918c,
+    fog: 0x081008, fogDensity: 0.045, lamp: 0xe8ffd8, glow: 0x5dff9a, key: 0xeaffe0, keyPower: 750,
+    ambient: [0x1e3324, 0x060a07, 0.5], exposure: 0.97, flicker: true,
+    grade: [0, 0.014, 0.004, 0.97, 1.04, 0.96, 0.95], wet: 0.45,
+    sign: ["GENERATOR HALL", "JENERATÖR SALONU"],
+  },
   optics: {
     wall: 0x5d656d, floor: 0x40464c, ceil: 0x5a6168, metal: 0x6a7279,
     fog: 0x0c0608, fogDensity: 0.05, lamp: 0xa8c8e0, glow: 0x4fd6ff, key: 0xb8d6ee, keyPower: 450,
@@ -59,6 +66,13 @@ export const THEMES = {
     grade: [0.015, 0, 0, 1.04, 0.97, 0.97, 1], wet: 0.35,
     sign: ["SECURITY GATE", "GÜVENLİK KAPISI"],
   },
+  relay: {
+    wall: 0x6c6670, floor: 0x46424a, ceil: 0x655f69, metal: 0x78727e,
+    fog: 0x10060a, fogDensity: 0.05, lamp: 0xd8d0e8, glow: 0xff4f7a, key: 0xe6dcf2, keyPower: 550,
+    ambient: [0x2e1a24, 0x080406, 0.45], exposure: 1.01,
+    grade: [0.018, 0, 0.008, 1.05, 0.96, 1, 1], wet: 0.3,
+    sign: ["SIGNAL RELAY", "SİNYAL RÖLESİ"],
+  },
   antechamber: {
     wall: 0x6f7c8f, floor: 0x46505c, ceil: 0x667385, metal: 0x76839a,
     fog: 0x070a14, fogDensity: 0.04, lamp: 0xb7c4ff, glow: 0x8a7dff, key: 0xc8d0ff, keyPower: 900,
@@ -72,6 +86,13 @@ export const THEMES = {
     ambient: [0x16283a, 0x04070a, 0.45], exposure: 1.03,
     grade: [0, 0.01, 0.02, 0.94, 1, 1.06, 0.92], wet: 0.8,
     sign: ["THE WELL", "KUYU"],
+  },
+  cold: {
+    wall: 0xb8c6d2, floor: 0x7d8b97, ceil: 0xc2ced8, metal: 0x9fb0bf,
+    fog: 0x0a1420, fogDensity: 0.055, lamp: 0xe6f6ff, glow: 0x9fe6ff, key: 0xf0faff, keyPower: 800,
+    ambient: [0x2a3e52, 0x080c12, 0.6], exposure: 0.92,
+    grade: [0, 0.008, 0.024, 0.94, 1, 1.08, 0.75], wet: 0.35, // drier than its look suggests: the lobby curtain smeared across a wetter floor
+    sign: ["COLD STORAGE", "SOĞUK DEPO"],
   },
   core: {
     wall: 0x5c6274, floor: 0x3d4250, ceil: 0x52586a, metal: 0x737a90,

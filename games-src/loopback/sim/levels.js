@@ -148,6 +148,21 @@ export const LEVELS = [
     L.triggers.push({ box: [-7, 0, -0.2, 7, 3, 2], say: "c1c_enter" }, { box: [2.5, 0, -10.5, 5.5, 3, -7.5], say: "c1c_lift" })
   }),
 
+  room("c1d", (L, s) => {
+    Object.assign(L, { chapter: 1, theme: "power", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 1, takeMax: 12, hintAt: [5.5, 3.2, -10] })
+    L.bounds = shell(s, -7, -18, 7, 5, 6, [{ side: "n", c: 0 }])
+    // the east gantry, reached only by the lift; the cell waits on it
+    s.push([3.5, 2.8, -12, 7, 3.2, -3, "metal"], [3.5, 0, -12, 3.9, 2.8, -11.6, "metal"], [3.5, 0, -3.4, 3.9, 2.8, -3, "metal"])
+    L.lifts.push({ id: "l1", box: [1.5, -0.3, -6, 3.5, 0.1, -4], to: [0, 3.1, 0], on: ["p1"], speed: 1.6 })
+    L.plates.push({ id: "p1", at: [-5.5, 0, -12] })
+    L.cells = [{ id: "c1", at: [5.5, 3.2, -10] }]
+    L.sockets = [{ id: "s1", at: [-2.5, 0, -16.5] }]
+    L.doors.push(doorAt("d1", 0, -18.25, ["s1"]))
+    L.terminals.push({ id: "t1", at: console_(s, -6.7, -6, [1, 0]), log: "power" })
+    L.exit = alcove(s, 0, -18)
+    L.triggers.push({ box: [-7, 0, -0.2, 7, 3, 2], say: "c1d_enter" }, { box: [0.5, 0, -7, 4, 3, -3], say: "c1d_cell" })
+  }),
+
   // CHAPTER 2: INTERFERENCE -------------------------------------------------
   room("c2a", (L, s) => {
     Object.assign(L, { chapter: 2, theme: "optics", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 1, takeMax: 12, hintAt: [-3.4, 0, -8] })
@@ -180,6 +195,22 @@ export const LEVELS = [
     L.terminals.push({ id: "t1", at: console_(s, -5.7, -21, [1, 0]), log: "crossfire" })
     L.exit = alcove(s, 0, -24)
     L.triggers.push({ box: [-6, 0, -0.2, 6, 3, 2], say: "c2c_enter" }, { box: [-6, 0, -7.6, 6, 3, -5], say: "c2c_gate" })
+  }),
+
+  room("c2d", (L, s) => {
+    Object.assign(L, { chapter: 2, theme: "relay", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 2, takeMax: 14, hintAt: [-3.25, 0, -8] })
+    L.bounds = shell(s, -6, -18, 6, 5, 5, [{ side: "n", c: 3 }])
+    // the north-west vault: one way in, through a curtain no living body survives
+    partition(s, -8, -6, -0.5, 5, [{ c: -3.25, w: 2.4, h: 3 }])
+    wallRun(s, "z", -0.7, -0.3, -18, -8.2, 0, 5)
+    L.lasers.push(...curtain("a", -4.45, -2.05, -8), ...curtain("b", -0.3, 6, -12, ["!p1"]))
+    L.plates.push({ id: "p1", at: [-4.5, 0, -2] })
+    L.cells = [{ id: "c1", at: [-3.25, 0, -14] }]
+    L.sockets = [{ id: "s1", at: [4.5, 0, -5] }]
+    L.doors.push(doorAt("d1", 3, -18.25, ["s1"]))
+    L.terminals.push({ id: "t1", at: console_(s, 5.7, -9, [-1, 0]), log: "relay" })
+    L.exit = alcove(s, 3, -18)
+    L.triggers.push({ box: [-6, 0, -0.2, 6, 3, 2], say: "c2d_enter" }, { box: [-6, 0, -7.6, -0.5, 3, -5], say: "c2d_light" })
   }),
 
   // CHAPTER 3: FEEDBACK --------------------------------------------------------
@@ -218,6 +249,25 @@ export const LEVELS = [
     L.terminals.push({ id: "t1", at: console_(s, -7.7, -2, [1, 0]), log: "well" })
     L.exit = alcove(s, 0, -24)
     L.triggers.push({ box: [-8, 0, -0.2, 8, 3, 2], say: "c3b_enter" }, { box: [-8, 0, -6.9, 8, 3, -5], say: "c3b_well" })
+  }),
+
+  room("c3c", (L, s) => {
+    Object.assign(L, { chapter: 3, theme: "cold", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 3, takeMax: 16, hintAt: [-5.25, 0, -9] })
+    L.bounds = shell(s, -8, -20, 8, 5, 6, [{ side: "n", c: 0 }])
+    // north-west vault behind a curtain; an east shelf served by a lift; a curtain across the exit lobby
+    partition(s, -9, -8, -2.5, 6, [{ c: -5.25, w: 2.4, h: 3 }])
+    wallRun(s, "z", -2.7, -2.3, -15.2, -9.2, 0, 6)
+    wallRun(s, "x", -15.2, -14.8, -8, -2.3, 0, 6)
+    s.push([4.5, 2.8, -14, 8, 3.2, -8, "metal"], [4.5, 0, -14, 4.9, 2.8, -13.6, "metal"], [4.5, 0, -8.4, 4.9, 2.8, -8, "metal"])
+    L.lifts.push({ id: "l1", box: [2.5, -0.3, -12, 4.5, 0.1, -10], to: [0, 3.1, 0], speed: 1.6, pause: 1.5 })
+    L.lasers.push(...curtain("a", -6.45, -4.05, -9), ...curtain("b", -8, 8, -16.5, ["!p1"]))
+    L.plates.push({ id: "p1", at: [-6.5, 0, -3] })
+    L.cells = [{ id: "c1", at: [-5.25, 0, -13] }, { id: "c2", at: [6.5, 3.2, -11] }]
+    L.sockets = [{ id: "s1", at: [-1, 0, -6] }, { id: "s2", at: [5, 0, -18.5] }]
+    L.doors.push(doorAt("d1", 0, -20.25, ["s1", "s2"]))
+    L.terminals.push({ id: "t1", at: console_(s, 7.7, -3, [-1, 0]), log: "cold" })
+    L.exit = alcove(s, 0, -20)
+    L.triggers.push({ box: [-8, 0, -0.2, 8, 3, 2], say: "c3c_enter" }, { box: [-8, 0, -8.5, 8, 3, -6.5], say: "c3c_two" })
   }),
 
   // FINALE ------------------------------------------------------------------------

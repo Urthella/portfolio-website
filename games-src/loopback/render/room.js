@@ -41,7 +41,8 @@ function symbol(kind) {
   g.beginPath()
   if (kind === "circle") g.arc(64, 64, 38, 0, Math.PI * 2)
   if (kind === "square") g.rect(28, 28, 72, 72)
-  const poly = { triangle: [[64, 22], [106, 98], [22, 98]], diamond: [[64, 18], [110, 64], [64, 110], [18, 64]] }[kind]
+  const hex = [0, 1, 2, 3, 4, 5].map((k) => [64 + Math.sin((k * Math.PI) / 3) * 42, 64 + Math.cos((k * Math.PI) / 3) * 42])
+  const poly = { triangle: [[64, 22], [106, 98], [22, 98]], diamond: [[64, 18], [110, 64], [64, 110], [18, 64]], hex }[kind]
   if (poly) {
     poly.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)))
     g.closePath()
@@ -283,6 +284,7 @@ export function buildRoom(level, { quality, accent }) {
 
   // ---- mechanisms -------------------------------------------------------------
   const plateIndex = Object.fromEntries(level.plates.map((p, i) => [p.id, i]))
+  const socketIndex = Object.fromEntries((level.sockets ?? []).map((s, i) => [s.id, i]))
   const glowCyan = new THREE.Color(0x7fe8ff)
 
   const plates = level.plates.map((p, i) => {
@@ -320,14 +322,16 @@ export function buildRoom(level, { quality, accent }) {
     const cz = (b.min[2] + b.max[2]) / 2
     slab.position.set(cx, b.min[1] + H / 2, cz)
     group.add(slab)
-    // the panel above the door shows which plates it waits for
-    const need = (d.open ?? []).map((id) => ({ inv: id[0] === "!", i: plateIndex[id.replace("!", "")] })).filter((n) => n.i !== undefined)
+    // the door's face shows which plates and sockets it waits for, at eye level (an exit sign covers the space above)
+    const need = (d.open ?? [])
+      .map((id) => ({ inv: id[0] === "!", i: plateIndex[id.replace("!", "")], s: socketIndex[id.replace("!", "")] }))
+      .filter((n) => n.i !== undefined || n.s !== undefined)
     const pips = []
     for (const side of [-1, 1]) {
       need.forEach((n, k) => {
-        const mat = new THREE.MeshBasicMaterial({ map: symbol(SYMBOLS[n.i % 4]), transparent: true, depthWrite: false, color: new THREE.Color(1, 0.25, 0.2) })
+        const mat = new THREE.MeshBasicMaterial({ map: symbol(n.s !== undefined ? "hex" : SYMBOLS[n.i % 4]), transparent: true, depthWrite: false, color: new THREE.Color(1, 0.25, 0.2) })
         const off = (k - (need.length - 1) / 2) * 0.42
-        const m = add(new THREE.PlaneGeometry(0.34, 0.34), mat, alongX ? cx + off : cx + side * 0.27, b.max[1] + 0.32, alongX ? cz + side * 0.27 : cz + off)
+        const m = add(new THREE.PlaneGeometry(0.3, 0.3), mat, alongX ? off : side * 0.092, 1.7 - H / 2, alongX ? side * 0.092 : off, slab)
         m.rotation.y = alongX ? (side > 0 ? 0 : Math.PI) : side > 0 ? Math.PI / 2 : -Math.PI / 2
         pips.push({ mat, n })
       })
@@ -358,6 +362,38 @@ export function buildRoom(level, { quality, accent }) {
       }
     }
     return { g, base, to: l.to, edge, last: 0 }
+  })
+
+  // energy cells: an amber core in a caged canister; sockets are floor cups that light up when filled
+  const CELL = 0xffa53a
+  const cageMat = mats.rail
+  const cells = (level.cells ?? []).map(() => {
+    const g = new THREE.Group()
+    for (const y of [0.03, 0.39]) add(new THREE.CylinderGeometry(0.13, 0.13, 0.06, 20), cageMat, 0, y, 0, g).castShadow = true
+    const core = glowMat(CELL, 2.5)
+    add(new THREE.CylinderGeometry(0.085, 0.085, 0.3, 16), core, 0, 0.21, 0, g)
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2 + Math.PI / 4
+      add(new THREE.BoxGeometry(0.025, 0.3, 0.025), cageMat, Math.sin(a) * 0.11, 0.21, Math.cos(a) * 0.11, g)
+    }
+    const handle = add(new THREE.TorusGeometry(0.06, 0.012, 6, 16, Math.PI), cageMat, 0, 0.42, 0, g)
+    handle.rotation.y = Math.PI / 2
+    group.add(g)
+    return { g, core, shown: null }
+  })
+  const sockets = (level.sockets ?? []).map((sk) => {
+    const g = new THREE.Group()
+    g.position.set(...sk.at)
+    add(new THREE.BoxGeometry(0.8, 0.04, 0.8), mats.dark, 0, 0.02, 0, g).receiveShadow = true
+    add(new THREE.CylinderGeometry(0.2, 0.24, 0.1, 24), mats.metal, 0, 0.05, 0, g).castShadow = true
+    const ring = glowMat(CELL, 0.6)
+    const r = add(new THREE.TorusGeometry(0.2, 0.018, 8, 32), ring, 0, 0.1, 0, g)
+    r.rotation.x = Math.PI / 2
+    const symMat = new THREE.MeshBasicMaterial({ map: symbol("hex"), transparent: true, color: new THREE.Color(1, 0.4, 0.15), depthWrite: false })
+    const sym = add(new THREE.PlaneGeometry(0.62, 0.62), symMat, 0, 0.042, 0, g)
+    sym.rotation.x = -Math.PI / 2
+    group.add(g)
+    return { ring, symMat, lit: 0 }
   })
 
   const laserCore = basic(6, 0.35, 0.25)
@@ -484,10 +520,26 @@ export function buildRoom(level, { quality, accent }) {
       const D = doors[i]
       D.slab.position.y = D.base + v.doors[i] * D.H
       for (const pip of D.pips) {
-        const ok = pip.n.inv ? !v.plates[pip.n.i] : v.plates[pip.n.i]
+        const on = pip.n.s !== undefined ? v.sockets[pip.n.s] : v.plates[pip.n.i]
+        const ok = pip.n.inv ? !on : on
         pip.mat.color.setRGB(ok ? 0.5 : 1.6, ok ? 2.6 : 0.25, ok ? 1.2 : 0.2)
       }
       D.bar.emissive.setHex(v.doors[i] > 0.01 ? 0x30ff7a : 0xff3030)
+    })
+    cells.forEach((C, i) => {
+      const c = v.cells[i]
+      const want = tmp.set(c.p[0], c.p[1] + (c.in ? 0.08 : 0), c.p[2])
+      // glide the last few centimetres into a hand or a socket; jump on a loop restart
+      if (!C.shown || C.shown.distanceTo(want) > 2.5) C.shown = want.clone()
+      else C.shown.lerp(want, 1 - Math.exp(-dt * 20))
+      C.g.position.copy(C.shown)
+      C.g.rotation.y = c.yaw
+      C.core.emissiveIntensity = c.in ? 6 : 2.2 + Math.sin(t * 3 + i) * 0.6
+    })
+    sockets.forEach((K, i) => {
+      K.lit += ((v.sockets[i] ? 1 : 0) - K.lit) * Math.min(1, dt * 10)
+      K.ring.emissiveIntensity = 0.5 + Math.sin(t * 2.5 + i) * 0.25 * (1 - K.lit) + K.lit * 5
+      K.symMat.color.setRGB(1 + K.lit * 1.6, 0.4 + K.lit * 1.4, 0.15 + K.lit * 0.5)
     })
     level.lifts.forEach((l, i) => {
       const L = lifts[i]

@@ -218,8 +218,7 @@ export function makeRig(mats, { withHose = false, cell } = {}) {
     glance: 0,
     glanceAt: 0,
     shiver: 0,
-    reachK: 0,
-    reachAt: V(),
+    hands: { L: { k: 0, at: V() }, R: { k: 0, at: V() } },
   }
 
   const rig = { root, bones: B, body, parts, helmet, pack, hose: tube, st, mats, onStep: null }
@@ -297,7 +296,8 @@ function startSwing(f, T, root) {
 
 /**
  * Pose a rig for this frame. s: { p: [x,y,z] feet, yaw, grounded, look?: Vector3 world point to look at,
- * reach?: Vector3 world point her right hand goes to }. Velocity and acceleration come from p over time.
+ * reach?: Vector3 world point her right hand goes to, carry?: Vector3 centre of what she holds in both hands }.
+ * Velocity and acceleration come from p over time.
  */
 export function animate(rig, s, dt, t) {
   const { st, bones: B, root } = rig
@@ -464,23 +464,26 @@ export function animate(rig, s, dt, t) {
   }
   root.updateMatrixWorld(true)
 
-  /* her right hand reaches for what she touches */
-  st.reachK = damp(st.reachK, s.reach ? 1 : 0, 9, dt)
-  if (s.reach) st.reachAt.copy(s.reach)
-  if (st.reachK > 0.01) {
-    const ua = B.upperArmR
-    const fa = B.forearmR
+  /* hands: her right reaches for what she touches; both hold what she carries, either side of it */
+  for (const [S, sgn] of [["R", -1], ["L", 1]]) {
+    const h = st.hands[S]
+    const at = S === "R" && s.reach ? s.reach : s.carry ? _b.set(sgn * 0.15, 0, 0).applyAxisAngle(UP, st.yaw).add(s.carry) : null
+    h.k = damp(h.k, at ? 1 : 0, 9, dt)
+    if (at) h.at.copy(at)
+    if (h.k < 0.01) continue
+    const ua = B[`upperArm${S}`]
+    const fa = B[`forearm${S}`]
     ua.getWorldPosition(_hip)
-    _b.copy(st.reachAt)
+    _b.copy(h.at)
     const max = (ARM.l1 + ARM.l2) * 0.98
     if (_b.distanceTo(_hip) > max) _b.sub(_hip).setLength(max).add(_hip)
-    _pole.set(-0.4, -1, -0.6).applyAxisAngle(UP, st.yaw)
+    _pole.set(sgn * 0.4, -1, -0.6).applyAxisAngle(UP, st.yaw)
     solveTwoBone(_hip, ARM.l1, ARM.l2, _b, _pole, _knee)
-    for (const [bone, restInv, dir] of [[ua, LIMB_REST.R.upper, _d.subVectors(_knee, _hip)], [fa, LIMB_REST.R.fore, null]]) {
+    for (const [bone, restInv, dir] of [[ua, LIMB_REST[S].upper, _d.subVectors(_knee, _hip)], [fa, LIMB_REST[S].fore, null]]) {
       _pq.copy(bone.quaternion)
       aim(restInv, dir ?? _c.subVectors(_b, _knee), _pole, _wq)
       setWorld(bone, _wq)
-      bone.quaternion.slerpQuaternions(_pq, bone.quaternion, st.reachK)
+      bone.quaternion.slerpQuaternions(_pq, bone.quaternion, h.k)
       bone.updateMatrixWorld(true)
     }
   }

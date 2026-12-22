@@ -242,7 +242,14 @@ function view(alpha) {
     const scanned = world.drones.some((d) => d.state === "scan" && d.target === i)
     return { p: [g[0] + (f[0] - g[0]) * k, g[1] + (f[1] - g[1]) * k, g[2] + (f[2] - g[2]) * k], yaw: lerpAngle(g[3], f[3], k), speed: f[4], grounded: !!f[5], scanned }
   })
-  return { player, proj, echoes }
+  // a carried cell rides in its carrier's hands at the interpolated pose, not a tick behind
+  const cells = world.cells.map((c) => {
+    const b = c.by === "you" ? player : c.by === "proj" ? proj : typeof c.by === "number" ? echoes[c.by] : null
+    if (!b) return { p: c.pos, yaw: 0, in: !!c.in }
+    b.carry = new THREE.Vector3(b.p[0] + Math.sin(b.yaw) * 0.32, b.p[1] + 1.05, b.p[2] + Math.cos(b.yaw) * 0.32)
+    return { p: [b.carry.x, b.carry.y - 0.21, b.carry.z], yaw: b.yaw, in: false }
+  })
+  return { player, proj, echoes, cells }
 }
 
 /* ---------- events ---------- */
@@ -313,6 +320,13 @@ function onEvents(ev) {
         break
       case "plate":
         audio.sfx.plate(e.down)
+        break
+      case "pickup":
+      case "drop":
+        audio.sfx.cell(e.type)
+        break
+      case "socket":
+        if (e.on) audio.sfx.cell("seat")
         break
       case "jump":
         audio.sfx.jump()
@@ -679,7 +693,7 @@ function frame(now) {
     attend(v.player)
     actors.update(v, dt, clock)
     paths.update(world)
-    room.update(liveView(), dt, clock)
+    room.update(liveView(v), dt, clock)
     const focus = v.proj ?? v.player
     const boxes = [...world.statics, ...world.doors.map((d) => d.box), ...world.lifts.map((l) => l.box)]
     cam.update(focus.p, dt, boxes)
@@ -728,8 +742,10 @@ function plateMarks(frames) {
   return out
 }
 
-function liveView() {
+function liveView(v) {
   return {
+    cells: v.cells,
+    sockets: world.sockets.map((s) => !!world.down[s.id]),
     plates: world.plates.map((p) => p.down),
     doors: world.doors.map((d) => d.o),
     lifts: world.lifts.map((l) => l.u),

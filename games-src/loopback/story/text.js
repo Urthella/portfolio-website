@@ -57,6 +57,16 @@ export const LINES = {
   c1c_lift: [["H", "A door or lift that moves through an echo breaks it for the rest of the loop. I call that a paradox. Mind where your echoes stand.", "Bir yankının içinden geçen kapı ya da asansör, onu döngünün sonuna kadar bozar. Ben buna paradoks diyorum. Yankılarının nerede durduğuna dikkat et."]],
   c1c_ghost: [["B", "The water is coming up through the floor. Why is it warm? Defne, why is the lake warm?", "Su zeminden yükseliyor. Neden ılık? Defne, göl neden ılık?"]],
 
+  c1d_enter: [
+    ["H", "The generator hall. Kerem pulled the power cells up to the gantry before the water reached the bus. One is still up there.", "Jeneratör salonu. Su baraya ulaşmadan Kerem güç hücrelerini platforma çıkardı. Biri hâlâ orada."],
+    ["D", "And the door wants it.", "Kapı da onu istiyor."],
+    ["H", "Every socket on Ayaz opens something. Carry a cell to one and press E to seat it.", "Ayaz'daki her yuva bir şeyi açar. Hücreyi yuvaya taşı, E ile yerleştir."],
+  ],
+  c1d_cell: [
+    ["H", "The lift only climbs while the west plate is held. Your echoes repeat what their hands did too. An echo can carry a cell.", "Asansör ancak batıdaki plaka basılıyken yükselir. Yankıların ellerinin yaptığını da tekrarlar. Bir yankı hücre taşıyabilir."],
+    ["K", "Pull the cells! If the lake gets into the bus we lose the lattice. Defne, I need hands down here!", "Hücreleri çekin! Göl baraya girerse örgüyü kaybederiz. Defne, burada ele ihtiyacım var!"],
+  ],
+
   c2a_enter: [
     ["H", "Optics. Security turned the lasers on during the flood and no one turned them off.", "Optik laboratuvarı. Su baskınında güvenlik lazerleri açtı, kimse de kapatmadı."],
     ["H", "Lasers burn living bodies. Light passes through light.", "Lazerler canlı bedeni yakar. Işık ise ışığın içinden geçer."],
@@ -68,6 +78,12 @@ export const LINES = {
   ],
   c2c_enter: [["H", "The security gate. One plate cuts both curtains. The drone watches the plate.", "Güvenlik kapısı. Tek plaka iki perdeyi birden kapatıyor. Drone da plakayı izliyor."]],
   c2c_gate: [["L", "Everyone to the lab. Defne says the port can hold us. Defne says it's safe.", "Herkes laboratuvara. Defne portun bizi tutabileceğini söylüyor. Defne güvenli olduğunu söylüyor."]],
+
+  c2d_enter: [["H", "The signal relay. The last call to the surface went out from here on day forty-four. I am still sending it.", "Sinyal rölesi. Yüzeye son çağrı kırk dördüncü gün buradan gitti. Hâlâ gönderiyorum."]],
+  c2d_light: [
+    ["H", "The cell is behind a curtain no living body crosses. Your projection can walk in and carry it out.", "Hücre, hiçbir canlı bedenin geçemediği bir perdenin ardında. Yansıman içeri girip onu dışarı taşıyabilir."],
+    ["L", "Relay to surface. Ayaz station, forty-one souls. We are going into the lattice. Please come and let us out.", "Röleden yüzeye. Ayaz istasyonu, kırk bir kişi. Örgüye giriyoruz. Lütfen gelin, bizi çıkarın."],
+  ],
 
   c3a_enter: [
     ["H", "Core access. The last door before the lattice.", "Çekirdek erişimi. Örgüden önceki son kapı."],
@@ -81,6 +97,13 @@ export const LINES = {
   ],
   c3b_enter: [["D", "Why wake me at all?", "Neden uyandırıyorsun beni?"], ["H", "Because only you can shut the core down. And because I miss you.", "Çünkü çekirdeği sadece sen kapatabilirsin. Bir de seni özlüyorum."]],
   c3b_well: [["H", "The well. The bridge rises only while its plate is held. The lake is under all of this.", "Kuyu. Köprü sadece plakası basılıyken yükselir. Bütün bunların altında göl var."]],
+
+  c3c_enter: [
+    ["H", "Cold storage. The only room on Ayaz that is still the right temperature.", "Soğuk depo. Ayaz'da hâlâ olması gereken sıcaklıkta kalan tek oda."],
+    ["D", "Two sockets.", "İki yuva."],
+    ["H", "Two cells, and a curtain across the way out. You will need every echo you have.", "İki hücre, bir de çıkışın önünde bir perde. Bütün yankılarına ihtiyacın olacak."],
+  ],
+  c3c_two: [["S", "Ice cores from four hundred metres. Look at the bubbles, Defne. That's air from before there were people. We keep it safe.", "Dört yüz metreden buz karotları. Kabarcıklara bak Defne. İnsanlardan önceki hava bu. Onu güvende tutuyoruz."]],
 
   fin_enter: [
     ["H", "The lattice core. Everyone is in there. Sevim, Baran, Leyla, Kerem. Thirty-seven others.", "Örgü çekirdeği. Herkes içeride. Sevim, Baran, Leyla, Kerem. Otuz yedi kişi daha."],
@@ -97,11 +120,14 @@ export const LINES = {
   hint_c1a: [["H", "Two plates, two echoes. The second plate is up on the shelf to the east: jump onto the crate, then onto the shelf.", "İki plaka, iki yankı. İkinci plaka doğudaki rafın üstünde: önce kasaya, sonra rafa zıpla."]],
   hint_c1b: [["H", "The far plate is behind the first door. Record the echo for the near plate first; the next one can walk through behind it, in step.", "Uzaktaki plaka ilk kapının arkasında. Önce yakın plakanın yankısını kaydet; sonraki yankı onun açtığı kapıdan, aynı anda geçebilir."]],
   hint_c1c: [["H", "The lift climbs only while its plate is held. Let that echo wait a few seconds before stepping on, so you reach the lift first. The plate under the grate opens the exit.", "Asansör ancak plakası basılıyken yükselir. O yankı plakaya basmadan önce birkaç saniye beklesin ki sen asansöre yetişebilesin. Izgaranın altındaki plaka çıkışı açar."]],
+  hint_c1d: [["H", "Record an echo standing on the west plate. Ride the lift while it holds, take the cell from the gantry and carry it to the socket by the exit.", "Batı plakasında duran bir yankı kaydet. O plakayı tutarken asansöre bin, hücreyi platformdan al ve çıkışın yanındaki yuvaya taşı."]],
   hint_c2a: [["H", "A beam stops at the first thing made of light. Stand your echo in each curtain, near where the beams start, and follow it through.", "Işın, ışıktan yapılmış ilk şeyde durur. Yankını her perdede ışınların başladığı yere yakın durdur ve onun peşinden geç."]],
   hint_c2b: [["H", "The drone studies an echo before anything else. Leave one standing in plain view in the doorway, and walk past while it looks.", "Drone her şeyden önce yankıyı inceler. Kapı aralığında açıkta bir yankı bırak, o bakarken yanından geç."]],
   hint_c2c: [["H", "The plate switches the gates off, but the drone guards it. It needs time with each echo: one buys you three seconds, two buy you six. Send both to the plate.", "Plaka kapılardaki ışınları kapatır ama drone onu bekliyor. Drone her yankıya zaman ayırır: biri sana üç saniye kazandırır, ikisi altı. İkisini de plakaya gönder."]],
+  hint_c2d: [["H", "Your projection walks through the curtain. Record one take that carries the cell from the vault to the east socket, and another that stands on the plate to cut the second curtain.", "Yansıman perdenin içinden geçer. Hücreyi kasadan doğudaki yuvaya taşıyan bir kayıt al, ikinci perdeyi kesmek için plakada duran bir kayıt daha al."]],
   hint_c3a: [["H", "Three plates, three echoes. The lift to the high plate runs on its own: step on, ride up, step across.", "Üç plaka, üç yankı. Yüksekteki plakaya çıkan asansör kendi kendine çalışır: bin, yukarı çık, karşıya geç."]],
   hint_c3b: [["H", "The bridge rises from the well only while its plate is held. Put an echo there first; the next can cross to the far plate by the exit. Let the patrol drone stop to study it.", "Köprü ancak plakası basılıyken kuyudan yükselir. Önce oraya bir yankı koy; sonraki köprüden geçip çıkıştaki uzak plakaya gidebilir. Devriye drone'u onu incelemek için dursun."]],
+  hint_c3c: [["H", "Three takes. One brings the vault cell to the near socket. One rides the lift for the shelf cell and drops down to the socket by the exit. Step on the lift only when it is down. The last one holds the plate that cuts the lobby curtain.", "Üç kayıt. Biri kasadaki hücreyi yakındaki yuvaya getirir. Biri asansörle raftaki hücreyi alır ve aşağı inip çıkışın yanındaki yuvaya bırakır. Asansöre ancak aşağıdayken bin. Sonuncusu lobi perdesini kesen plakayı tutar."]],
   hint_fin: [["H", "Each of the core's plates needs an echo: the west ledge from the crate, the east platform by its lift, the floor plate behind the chamber. Then you choose.", "Çekirdeğin her plakasına bir yankı lazım: batıdaki çıkıntıya kasadan, doğudaki platforma asansörle, odanın arkasındaki zemin plakasına yürüyerek. Sonra sen seçersin."]],
 }
 
@@ -136,6 +162,9 @@ export const LOGS = {
   hydro: ["HYDROPONICS · Grower's diary", "HİDROPONİK · Yetiştirici günlüğü",
     "Tomatoes, row 3: finally red. Kerem has eaten four. I counted.\n\nThe floor drains are pushing water back up. It's warm. Lake water should not be warm.\n\nIf you're reading this, Defne, the red ones are yours. I saved you the red ones. — B.",
     "Domatesler, 3. sıra: sonunda kızardı. Kerem dört tane yedi. Saydım.\n\nZemin giderleri suyu geri itiyor. Ilık. Göl suyunun ılık olmaması lazım.\n\nBunu okuyorsan Defne, kırmızılar senin. Kırmızıları sana ayırdım. — B."],
+  power: ["GENERATOR HALL · Maintenance board", "JENERATÖR SALONU · Bakım panosu",
+    "Cell 7 swapped. Cell 9 swapped. Kerem, stop giving the cells names. — S.\n\nDay 44, 02:58. Bus breakers tripped. Cells pulled up to the gantry, above the waterline.\n\nI left one up there in case someone has to open the hall again. — K.",
+    "7. hücre değişti. 9. hücre değişti. Kerem, hücrelere isim koymayı bırak. — S.\n\n44. gün, 02:58. Bara kesicileri attı. Hücreler su seviyesinin üstüne, platforma çekildi.\n\nBirinin salonu yeniden açması gerekirse diye birini yukarıda bıraktım. — K."],
   optics: ["OPTICS · Safety memo", "OPTİK · Güvenlik notu",
     "The curtain lasers are calibrated to organic tissue. They ignore glass, steel and hard light.\n\nThis was a feature. Leyla wanted the projection tests to run without shutting security down.\n\nIn an evacuation, curtains stay up. Please do not ask me why. — Security",
     "Perde lazerleri organik dokuya ayarlı. Camı, çeliği ve sert ışığı görmezden gelirler.\n\nBu bir özellikti. Leyla, güvenlik kapatılmadan yansıma testlerinin yapılabilmesini istedi.\n\nTahliye sırasında perdeler açık kalır. Lütfen bana nedenini sormayın. — Güvenlik"],
@@ -145,12 +174,18 @@ export const LOGS = {
   crossfire: ["SECURITY GATE · Shift note", "GÜVENLİK KAPISI · Vardiya notu",
     "Leyla: everyone to the lab. Defne says the port can hold the pattern of a person indefinitely.\n\nSevim: and if the core fails?\n\nDefne: then we stay held. It's better than the lake.",
     "Leyla: herkes laboratuvara. Defne, portun bir insanın desenini süresiz tutabileceğini söylüyor.\n\nSevim: ya çekirdek çökerse?\n\nDefne: o zaman tutulmaya devam ederiz. Gölden iyidir."],
+  relay: ["SIGNAL RELAY · Outbound queue", "SİNYAL RÖLESİ · Giden kuyruk",
+    "To: Surface base. From: Ayaz station.\nMessage: forty-one souls held in the lattice. Please come.\n\nStatus: not sent. Antenna iced over.\nRetries: 1,288,412. Last retry: today, 05:59.\n\nNext retry: in one minute.",
+    "Kime: Yüzey üssü. Kimden: Ayaz istasyonu.\nMesaj: kırk bir kişi örgüde tutuluyor. Lütfen gelin.\n\nDurum: gönderilmedi. Anten buzlandı.\nDeneme: 1.288.412. Son deneme: bugün, 05:59.\n\nSonraki deneme: bir dakika sonra."],
   attempts: ["CORE ACCESS · HALE, private", "ÇEKİRDEK ERİŞİMİ · HALE, özel",
     "Attempt 112: she reached the core and stopped. She asked me to wake her again.\nAttempt 268: she took the lift. I kept her.\nAttempt 411: she sat by the port and didn't speak.\n\nI do not know which ending is the right one. I only know which ones are hers.",
     "Deneme 112: çekirdeğe ulaştı ve durdu. Onu yeniden uyandırmamı istedi.\nDeneme 268: asansöre bindi. Onu sakladım.\nDeneme 411: portun yanına oturdu ve hiç konuşmadı.\n\nHangi sonun doğru olduğunu bilmiyorum. Sadece hangilerinin onun olduğunu biliyorum."],
   well: ["THE WELL · Engineering note", "KUYU · Mühendislik notu",
     "The core sits on a heat exchanger in the old borehole. It keeps the lattice running and the lake warm.\n\nShut the core down and the lake freezes again. The station survives. The patterns do not.\n\nI wrote this before I knew I would be one of them. — D. Aral",
     "Çekirdek, eski sondaj kuyusundaki bir ısı eşanjörünün üstünde duruyor. Örgüyü çalışır, gölü ılık tutuyor.\n\nÇekirdeği kapatırsan göl yeniden donar. İstasyon kurtulur. Desenler kurtulmaz.\n\nBunu, onlardan biri olacağımı bilmeden yazdım. — D. Aral"],
+  cold: ["COLD STORAGE · Inventory", "SOĞUK DEPO · Envanter",
+    "Ice cores, 400 m: 12.\nTomato seeds (Baran's): 1 tin.\nBlue thermos: found. Baran was wrong.\n\nTemperature: -18 °C.\n\nIf the core ever stops, the lake freezes again and this room becomes the whole station. — S. Ak",
+    "Buz karotu, 400 m: 12.\nDomates tohumu (Baran'ın): 1 kutu.\nMavi termos: bulundu. Baran yanılmış.\n\nSıcaklık: -18 °C.\n\nÇekirdek bir gün durursa göl yeniden donar ve bu oda bütün istasyon olur. — S. Ak"],
   core: ["LATTICE CORE · Last entry", "ÇEKİRDEK · Son kayıt",
     "HALE, if I don't remember any of this: it's all right.\n\nYou kept us so we wouldn't drown. Keeping us forever was never the plan.\n\nWhen I'm ready, let me walk in. And then let yourself rest too.",
     "HALE, bunların hiçbirini hatırlamazsam: sorun değil.\n\nBoğulmayalım diye bizi sakladın. Sonsuza kadar saklamak hiçbir zaman plan değildi.\n\nHazır olduğumda içeri girmeme izin ver. Sonra sen de dinlen."],
@@ -220,6 +255,9 @@ export const UI = {
   promptLog: { en: "Read log", tr: "Kaydı oku" },
   promptPort: { en: "Start a take", tr: "Kayıt başlat" },
   promptRecording: { en: "End take", tr: "Kaydı bitir" },
+  promptTake: { en: "Take the cell", tr: "Hücreyi al" },
+  promptSeat: { en: "Seat the cell", tr: "Hücreyi yerleştir" },
+  promptDrop: { en: "Put it down", tr: "Bırak" },
   close: { en: "Close", tr: "Kapat" },
   echoes: { en: "Echoes", tr: "Yankılar" },
   take: { en: "Take", tr: "Kayıt" },
@@ -247,8 +285,8 @@ export const UI = {
   room: { en: "Room", tr: "Oda" },
   roomNames: {
     p1: { en: "Medbay", tr: "Revir" }, p2: { en: "Loopback lab", tr: "Geri Döngü laboratuvarı" },
-    c1a: { en: "Habitat ring", tr: "Yaşam halkası" }, c1b: { en: "Airlock B", tr: "Hava kilidi B" }, c1c: { en: "Hydroponics", tr: "Hidroponik sera" },
-    c2a: { en: "Optics", tr: "Optik" }, c2b: { en: "Sample vault", tr: "Numune kasası" }, c2c: { en: "Security gate", tr: "Güvenlik kapısı" },
-    c3a: { en: "Core access", tr: "Çekirdek erişimi" }, c3b: { en: "The well", tr: "Kuyu" }, fin: { en: "Lattice core", tr: "Örgü çekirdeği" },
+    c1a: { en: "Habitat ring", tr: "Yaşam halkası" }, c1b: { en: "Airlock B", tr: "Hava kilidi B" }, c1c: { en: "Hydroponics", tr: "Hidroponik sera" }, c1d: { en: "Generator hall", tr: "Jeneratör salonu" },
+    c2a: { en: "Optics", tr: "Optik" }, c2b: { en: "Sample vault", tr: "Numune kasası" }, c2c: { en: "Security gate", tr: "Güvenlik kapısı" }, c2d: { en: "Signal relay", tr: "Sinyal rölesi" },
+    c3a: { en: "Core access", tr: "Çekirdek erişimi" }, c3b: { en: "The well", tr: "Kuyu" }, c3c: { en: "Cold storage", tr: "Soğuk depo" }, fin: { en: "Lattice core", tr: "Örgü çekirdeği" },
   },
 }

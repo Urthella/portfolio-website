@@ -296,7 +296,7 @@ export function makeUI(state) {
     const p = v.prompt
     H.prompt.classList.toggle("on", !!p)
     if (p) {
-      const map = { log: ["E", "promptLog"], port: ["R", "promptPort"], recording: ["R", "promptRecording"] }
+      const map = { log: ["E", "promptLog"], port: ["R", "promptPort"], recording: ["R", "promptRecording"], take: ["E", "promptTake"], seat: ["E", "promptSeat"], drop: ["E", "promptDrop"] }
       const [k, txt] = map[p.kind]
       H.pKey.textContent = state.touch ? (k === "E" ? "E" : "R") : k
       H.pTxt.textContent = t(txt)
