@@ -128,15 +128,14 @@ function panels(n) {
   })
 }
 
-/** Floor: 1 m tiles, scuffs and wet patches that read as low roughness. */
+/** Floor: 1 m tiles and scuffs. Puddles are painted in world space by the floor material. */
 function tiles(n) {
   return paint(n, (u, v) => {
     const g = groove(Math.min(near(u, 0.5), near(v, 0.5)), 0.004)
     const cell = hash(Math.floor(u * 2), Math.floor(v * 2), 5)
     const scuff = fbm(u * 8, v * 8, 8, 13)
-    const wet = fbm(u * 2.5, v * 2.5, 2, 21)
     const lum = 0.42 + cell * 0.06 - scuff * 0.12
-    return [lum * (0.4 + 0.6 * g), g * 0.5 + scuff * 0.08, wet > 0.55 ? 0.18 : 0.62 - scuff * 0.2]
+    return [lum * (0.4 + 0.6 * g), g * 0.5 + scuff * 0.08, 0.62 - scuff * 0.2]
   })
 }
 

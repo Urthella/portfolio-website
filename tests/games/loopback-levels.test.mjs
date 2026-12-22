@@ -4,6 +4,7 @@ import { test } from "node:test"
 
 import { LEVELS, levelById } from "../../games-src/loopback/sim/levels.js"
 import { createWorld } from "../../games-src/loopback/sim/world.js"
+import { LINES } from "../../games-src/loopback/story/text.js"
 import { kinds, play } from "./loopback-bot.mjs"
 
 const SOLUTIONS = {
@@ -24,6 +25,11 @@ const SOLUTIONS = {
     ["take"], ["go", -4.5, -13], ["take"],
     ["go", 4, -9], ["wait", 4.5], ["go", 4, -11.2], ["go", 0, -13], ["go", 0, -16.6], ["go", 0, -18],
   ],
+  c1d: [
+    ["go", 0, -1], ["take"], ["go", -5.5, -12], ["take"],
+    ["go", 2.5, -5], ["wait", 4.2], ["go", 5.5, -10], ["act"], ["go", 5.5, -12.8], ["go", -2.5, -16.5], ["act"],
+    ["wait", 0.8], ["go", 0, -18.8], ["go", 0, -20],
+  ],
   c2a: [
     ["go", 0, -1], ["take"], ["go", -3.4, -8], ["wait", 3], ["go", 3.4, -16], ["take"],
     ["go", 0.5, -6.5], ["wait", 1.2], ["go", 1, -12], ["wait", 4.2], ["go", -1, -20], ["go", 0, -26],
@@ -37,6 +43,11 @@ const SOLUTIONS = {
     ["take"], ["wait", 0.25], ["go", 0, -7], ["go", -4, -12.5], ["wait", 0.6], ["take"],
     ["go", 0.9, -5.5], ["wait", 1.9], ["go", 0, -8.6], ["go", 0, -17.6], ["go", 0, -21], ["go", 0, -26],
   ],
+  c2d: [
+    ["go", 0, -1], ["take"], ["go", -3.25, -7.4], ["go", -3.25, -14], ["act"], ["go", -3.25, -7.4], ["go", 4.5, -5], ["act"], ["take"],
+    ["take"], ["go", -4.5, -2], ["take"],
+    ["go", 3, -10], ["wait", 5.5], ["go", 3, -18.8], ["go", 3, -20],
+  ],
   c3a: [
     ["go", 0, -1], ["take"], ["go", -7, -6], ["take"],
     ["take"], ["go", 7, -6], ["take"],
@@ -47,6 +58,12 @@ const SOLUTIONS = {
     ["go", 0, -1], ["take"], ["go", -6, -4], ["take"],
     ["take"], ["wait", 2.8], ["go", 0, -6.5], ["go", 0, -13.5], ["go", -6.5, -22], ["take"],
     ["wait", 3], ["go", 0, -6.5], ["go", 0, -13.5], ["go", 0, -20], ["go", 0, -24.6], ["go", 0, -26],
+  ],
+  c3c: [
+    ["go", 0, -1], ["take"], ["go", -5.25, -8.4], ["go", -5.25, -13], ["act"], ["go", -5.25, -8.4], ["go", -1, -6], ["act"], ["take"],
+    ["take"], ["go", 3.5, -9.3], ["wait", 3.4], ["go", 3.5, -11], ["wait", 3], ["go", 6.5, -11], ["act"], ["go", 6.5, -14.6], ["go", 5, -18.5], ["act"], ["take"],
+    ["take"], ["go", -6.5, -3], ["take"],
+    ["go", 0, -14], ["wait", 7], ["go", 0, -20.8], ["go", 0, -22],
   ],
   fin: [
     ["go", 0, -1], ["take"], ["go", -5.7, -10.9], ["jump", -5.7, -12.1], ["go", -5.7, -12.1], ["jump", -8.25, -14], ["go", -8.25, -14], ["take"],
@@ -87,4 +104,12 @@ test("one echo is not enough to cross the crossfire gates", () => {
   ])
   assert.ok(!w.done)
   assert.ok(kinds(ev).includes("death"))
+})
+
+test("every room has a hint in both languages and a spot for HALE to point at", () => {
+  for (const level of LEVELS) {
+    const [line] = LINES[`hint_${level.id}`] ?? []
+    assert.ok(line?.[1] && line?.[2], `${level.id} has no hint`)
+    assert.equal(level.hintAt?.length, 3, `${level.id} has no hintAt`)
+  }
 })

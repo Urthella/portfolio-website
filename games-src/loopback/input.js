@@ -137,6 +137,7 @@ export function makeInput(canvas, settings) {
       })
       padPrev = pad.buttons.map((b) => b.pressed)
     }
+    const jumpHeld = held.has("Space") || held.has("TouchJump") || !!pad?.buttons[0]?.pressed
 
     let clear = false
     if (qDown && !qFired && performance.now() - qDown > 800) {
@@ -154,6 +155,7 @@ export function makeInput(canvas, settings) {
       lookX: lx * settings.sensitivity,
       lookY: ly * settings.sensitivity * (settings.invertY ? -1 : 1),
       jump: edges.has("jump"),
+      jumpHeld,
       act: edges.has("act"),
       take: edges.has("take"),
       restart: edges.has("restart"),
@@ -170,5 +172,7 @@ export function makeInput(canvas, settings) {
   }
 
   const press = (b) => edges.add(b)
-  return { frame, lock, press, touch, unlock: () => document.exitPointerLock?.() }
+  /** Touch buttons that matter while held (jump height) report up and down here. */
+  const hold = (code, on) => (on ? held.add(code) : held.delete(code))
+  return { frame, lock, press, hold, touch, unlock: () => document.exitPointerLock?.() }
 }

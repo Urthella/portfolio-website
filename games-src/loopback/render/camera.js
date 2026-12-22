@@ -14,6 +14,8 @@ export function makeCamera(aspect) {
     shake: 0,
     fovKick: 0,
     snap: true,
+    dip: 0, // landing spring: metres and m/s
+    dipV: 0,
   }
   const look = new THREE.Vector3()
 
@@ -50,6 +52,10 @@ export function makeCamera(aspect) {
     st.cur = d < st.cur ? d : st.cur + (d - st.cur) * Math.min(1, dt * 3)
     cam.position.set(origin.x + dir[0] * st.cur, origin.y + dir[1] * st.cur, origin.z + dir[2] * st.cur)
     look.copy(origin)
+    st.dipV += (-120 * st.dip - 13 * st.dipV) * dt
+    st.dip += st.dipV * dt
+    cam.position.y += st.dip
+    look.y += st.dip * 0.6
     if (st.shake > 0) {
       st.shake = Math.max(0, st.shake - dt * 2.5)
       const s = st.shake * st.shake * 0.08

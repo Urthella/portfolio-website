@@ -120,6 +120,16 @@ export const sfx = {
     voice({ type: "square", freq: down ? 180 : 140, freqEnd: down ? 120 : 90, dur: 0.08, vol: 0.08, filter: { freq: 1200 }, wet: 0.2 })
     voice({ type: "sine", freq: down ? 660 : 440, dur: 0.35, vol: 0.06, attack: 0.01, wet: 0.5, at: 0.02 })
   },
+  // a cell: a hum that rises as it comes up into the hands or locks into a socket, falls as it goes down
+  cell(kind) {
+    const up = kind !== "drop"
+    voice({ type: "sine", freq: up ? 220 : 330, freqEnd: up ? 330 : 165, dur: 0.22, vol: 0.07, attack: 0.01, wet: 0.3 })
+    voice({ type: "noise", dur: 0.06, vol: 0.05, filter: { type: "bandpass", freq: up ? 2400 : 900 }, wet: 0.15 })
+    if (kind === "seat") {
+      voice({ type: "square", freq: 110, freqEnd: 70, dur: 0.1, vol: 0.08, filter: { freq: 900 }, at: 0.08, wet: 0.25 })
+      voice({ type: "sine", freq: 880, dur: 0.5, vol: 0.05, attack: 0.02, at: 0.12, wet: 0.5 })
+    }
+  },
   door() {
     voice({ type: "sawtooth", freq: 70, freqEnd: 110, dur: 0.7, vol: 0.06, filter: { freq: 500 }, wet: 0.35 })
     voice({ type: "noise", dur: 0.6, vol: 0.05, filter: { type: "bandpass", freq: 300 }, wet: 0.3 })

@@ -1,53 +1,29 @@
 // Light made solid: fresnel rim, crawling scanlines, a glitch that tears bands sideways.
 import * as THREE from "three"
+import { abs, clamp, cos, dot, float, floor, fract, mrt, normalView, output, positionLocal, positionViewDirection, positionWorld, pow, sin, smoothstep, step, uniform, uv, vec3 } from "three/tsl"
 
-const vertex = /* glsl */ `
-  uniform float uTime;
-  uniform float uGlitch;
-  varying vec3 vN;
-  varying vec3 vW;
-  void main() {
-    vec4 w = modelMatrix * vec4(position, 1.0);
-    float band = step(0.9, fract(sin(floor(w.y * 14.0 + uTime * 23.0) * 43758.5453)));
-    w.x += band * uGlitch * 0.18 * sin(uTime * 91.0);
-    w.z += band * uGlitch * 0.12 * cos(uTime * 77.0);
-    vW = w.xyz;
-    vN = normalize(mat3(modelMatrix) * normal);
-    gl_Position = projectionMatrix * viewMatrix * w;
-  }
-`
-const fragment = /* glsl */ `
-  uniform vec3 uColor;
-  uniform float uTime;
-  uniform float uOpacity;
-  varying vec3 vN;
-  varying vec3 vW;
-  void main() {
-    vec3 v = normalize(cameraPosition - vW);
-    float fres = pow(clamp(1.0 - abs(dot(normalize(vN), v)), 0.0, 1.0), 2.2);
-    float scan = 0.65 + 0.35 * sin(vW.y * 110.0 - uTime * 7.0);
-    float sweep = smoothstep(0.0, 0.08, abs(fract(vW.y * 0.6 - uTime * 0.35) - 0.5));
-    float a = (0.14 + fres * 0.95) * scan * (0.55 + 0.45 * sweep) * uOpacity;
-    gl_FragColor = vec4(uColor * (0.7 + fres * 2.2), a);
-  }
-`
+/** Glowing materials write themselves into the emissive target too, so bloom picks them up. */
+export const glows = (m) => {
+  m.mrtNode = mrt({ emissive: output })
+  return m
+}
 
-/** colour: linear rgb, may exceed 1 so bloom catches it. */
+/** colour: linear rgb, may exceed 1 so bloom catches it. Uniforms keep the old `.uniforms.x.value` shape.
+ *  uCut: world height above which the figure is not drawn yet (or any more), with a bright seam at the cut. */
 export function holoMaterial(color, opacity = 1) {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      uColor: { value: new THREE.Color(...color) },
-      uTime: { value: 0 },
-      uGlitch: { value: 0 },
-      uOpacity: { value: opacity },
-    },
-    vertexShader: vertex,
-    fragmentShader: fragment,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-  })
+  const u = { uColor: uniform(new THREE.Color(...color)), uTime: uniform(0), uGlitch: uniform(0), uOpacity: uniform(opacity), uCut: uniform(1e3) }
+  const t = u.uTime
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false })
+  const band = step(0.9, fract(sin(floor(positionLocal.y.mul(14).add(t.mul(23)))).mul(43758.5453)))
+  m.positionNode = positionLocal.add(vec3(sin(t.mul(91)).mul(0.18), 0, cos(t.mul(77)).mul(0.12)).mul(band.mul(u.uGlitch)))
+  const fres = pow(clamp(float(1).sub(abs(dot(normalView, positionViewDirection))), 0, 1), 2.2)
+  const scan = sin(positionWorld.y.mul(110).sub(t.mul(7))).mul(0.35).add(0.65)
+  const sweep = smoothstep(0, 0.08, abs(fract(positionWorld.y.mul(0.6).sub(t.mul(0.35))).sub(0.5)))
+  const seam = float(1).sub(smoothstep(0, 0.07, abs(positionWorld.y.sub(u.uCut))))
+  m.colorNode = u.uColor.mul(fres.mul(2.2).add(0.7).add(seam.mul(4)))
+  m.opacityNode = fres.mul(0.95).add(0.14).mul(scan).mul(sweep.mul(0.45).add(0.55)).add(seam).mul(step(positionWorld.y, u.uCut)).mul(u.uOpacity)
+  m.uniforms = u
+  return glows(m)
 }
 
 export const HOLO = {
@@ -58,38 +34,13 @@ export const HOLO = {
 
 /** Soft additive gradient for light shafts and vision cones: bright at the top/apex, gone at the far end. */
 export function shaftMaterial(color, strength = 0.12) {
-  return new THREE.ShaderMaterial({
-    uniforms: { uColor: { value: new THREE.Color(color) }, uStrength: { value: strength }, uTime: { value: 0 } },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      varying vec3 vN;
-      varying vec3 vW;
-      void main() {
-        vUv = uv;
-        vec4 w = modelMatrix * vec4(position, 1.0);
-        vW = w.xyz;
-        vN = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * w;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uColor;
-      uniform float uStrength;
-      uniform float uTime;
-      varying vec2 vUv;
-      varying vec3 vN;
-      varying vec3 vW;
-      void main() {
-        vec3 v = normalize(cameraPosition - vW);
-        float edge = pow(clamp(abs(dot(normalize(vN), v)), 0.0, 1.0), 1.5);
-        float fall = pow(clamp(vUv.y, 0.0, 1.0), 1.6);
-        float dust = 0.85 + 0.15 * sin(vW.y * 9.0 + vW.x * 3.0 + uTime * 0.7);
-        gl_FragColor = vec4(uColor, edge * fall * uStrength * dust);
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-  })
+  const u = { uColor: uniform(new THREE.Color(color)), uStrength: uniform(strength), uTime: uniform(0) }
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false })
+  const edge = pow(clamp(abs(dot(normalView, positionViewDirection)), 0, 1), 1.5)
+  const fall = pow(clamp(uv().y, 0, 1), 1.6)
+  const dust = sin(positionWorld.y.mul(9).add(positionWorld.x.mul(3)).add(u.uTime.mul(0.7))).mul(0.15).add(0.85)
+  m.colorNode = u.uColor
+  m.opacityNode = edge.mul(fall).mul(u.uStrength).mul(dust)
+  m.uniforms = u
+  return m
 }

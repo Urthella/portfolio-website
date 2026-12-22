@@ -1,9 +1,13 @@
 // Turns a level into a lit, dressed scene. Static boxes merge per material; mechanisms get their
 // own meshes and an update() that follows the simulation.
 import * as THREE from "three"
+import { materialColor, materialRoughness, mix, positionWorld } from "three/tsl"
 
 import { boxesGeometry, toBox } from "./boxes.js"
-import { shaftMaterial } from "./holo.js"
+import { holoMaterial, shaftMaterial } from "./holo.js"
+import { dressKit } from "./kit.js"
+import { motes } from "./particles.js"
+import { puddles } from "./post.js"
 import { screenTexture, signTexture, surfaces } from "./textures.js"
 import { THEMES } from "./themes.js"
 
@@ -11,6 +15,15 @@ const Q = { low: 0, medium: 1, high: 2, ultra: 3 }
 const UP = new THREE.Vector3(0, 1, 0)
 
 const glowMat = (color, intensity = 3) => new THREE.MeshStandardMaterial({ color: 0x000000, emissive: color, emissiveIntensity: intensity, roughness: 1 })
+/** Floor tiles with standing water: darker, mirror-smooth where the puddle mask says so. */
+function wetFloor(tex, color) {
+  const m = new THREE.MeshStandardNodeMaterial({ map: tex.map, normalMap: tex.normalMap, roughnessMap: tex.roughnessMap, color, metalness: 0.2, normalScale: new THREE.Vector2(0.6, 0.6) })
+  const wet = puddles(positionWorld.xz)
+  m.colorNode = materialColor.mul(mix(1, 0.5, wet))
+  m.roughnessNode = mix(materialRoughness, 0.04, wet)
+  m.envMapIntensity = 1
+  return m
+}
 const basic = (r, g, b, extra = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(r, g, b), ...extra })
 
 /** Is point p inside any of the boxes? */
@@ -29,7 +42,8 @@ function symbol(kind) {
   g.beginPath()
   if (kind === "circle") g.arc(64, 64, 38, 0, Math.PI * 2)
   if (kind === "square") g.rect(28, 28, 72, 72)
-  const poly = { triangle: [[64, 22], [106, 98], [22, 98]], diamond: [[64, 18], [110, 64], [64, 110], [18, 64]] }[kind]
+  const hex = [0, 1, 2, 3, 4, 5].map((k) => [64 + Math.sin((k * Math.PI) / 3) * 42, 64 + Math.cos((k * Math.PI) / 3) * 42])
+  const poly = { triangle: [[64, 22], [106, 98], [22, 98]], diamond: [[64, 18], [110, 64], [64, 110], [18, 64]], hex }[kind]
   if (poly) {
     poly.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)))
     g.closePath()
@@ -90,7 +104,7 @@ export function buildRoom(level, { quality, accent }) {
     new THREE.MeshStandardMaterial({ map: tex.map, normalMap: tex.normalMap, roughnessMap: tex.roughnessMap, color, envMapIntensity: 0.35, ...extra })
   const mats = {
     wall: std(S.panels, th.wall, { metalness: 0.15 }),
-    floor: std(S.tiles, th.floor, { metalness: 0.2, normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: 0.6 }),
+    floor: wetFloor(S.tiles, th.floor),
     ceil: std(S.ceiling, th.ceil),
     metal: std(S.brushed, th.metal, { metalness: 0.65 }),
     rail: std(S.brushed, 0xb8c0c8, { metalness: 0.85 }),
@@ -257,6 +271,8 @@ export function buildRoom(level, { quality, accent }) {
     }
   }
 
+  dressKit({ level, th, B, q, group, mats, glowMat, tickers, sides, wallBehind, solidAt, solids })
+
   // the door you came in by, sealed behind you
   if (level.id !== "p1") {
     const back = new THREE.Group()
@@ -271,6 +287,7 @@ export function buildRoom(level, { quality, accent }) {
 
   // ---- mechanisms -------------------------------------------------------------
   const plateIndex = Object.fromEntries(level.plates.map((p, i) => [p.id, i]))
+  const socketIndex = Object.fromEntries((level.sockets ?? []).map((s, i) => [s.id, i]))
   const glowCyan = new THREE.Color(0x7fe8ff)
 
   const plates = level.plates.map((p, i) => {
@@ -308,21 +325,23 @@ export function buildRoom(level, { quality, accent }) {
     const cz = (b.min[2] + b.max[2]) / 2
     slab.position.set(cx, b.min[1] + H / 2, cz)
     group.add(slab)
-    // the panel above the door shows which plates it waits for
-    const need = (d.open ?? []).map((id) => ({ inv: id[0] === "!", i: plateIndex[id.replace("!", "")] })).filter((n) => n.i !== undefined)
+    // the door's face shows which plates and sockets it waits for, at eye level (an exit sign covers the space above)
+    const need = (d.open ?? [])
+      .map((id) => ({ inv: id[0] === "!", i: plateIndex[id.replace("!", "")], s: socketIndex[id.replace("!", "")] }))
+      .filter((n) => n.i !== undefined || n.s !== undefined)
     const pips = []
     for (const side of [-1, 1]) {
       need.forEach((n, k) => {
-        const mat = new THREE.MeshBasicMaterial({ map: symbol(SYMBOLS[n.i % 4]), transparent: true, depthWrite: false, color: new THREE.Color(1, 0.25, 0.2) })
+        const mat = new THREE.MeshBasicMaterial({ map: symbol(n.s !== undefined ? "hex" : SYMBOLS[n.i % 4]), transparent: true, depthWrite: false, color: new THREE.Color(1, 0.25, 0.2) })
         const off = (k - (need.length - 1) / 2) * 0.42
-        const m = add(new THREE.PlaneGeometry(0.34, 0.34), mat, alongX ? cx + off : cx + side * 0.27, b.max[1] + 0.32, alongX ? cz + side * 0.27 : cz + off)
+        const m = add(new THREE.PlaneGeometry(0.3, 0.3), mat, alongX ? off : side * 0.092, 1.7 - H / 2, alongX ? side * 0.092 : off, slab)
         m.rotation.y = alongX ? (side > 0 ? 0 : Math.PI) : side > 0 ? Math.PI / 2 : -Math.PI / 2
         pips.push({ mat, n })
       })
     }
     const bar = glowMat(0xff3030, 2.2)
     for (const side of [-1, 1]) add(alongX ? new THREE.BoxGeometry(len, 0.05, 0.03) : new THREE.BoxGeometry(0.03, 0.05, len), bar, cx + (alongX ? 0 : side * 0.27), b.max[1] + 0.08, cz + (alongX ? side * 0.27 : 0))
-    return { slab, base: b.min[1] + H / 2, H, pips, bar }
+    return { slab, base: b.min[1] + H / 2, H, pips, bar, was: 0, kick: 0 }
   })
 
   const lifts = level.lifts.map((l) => {
@@ -346,6 +365,38 @@ export function buildRoom(level, { quality, accent }) {
       }
     }
     return { g, base, to: l.to, edge, last: 0 }
+  })
+
+  // energy cells: an amber core in a caged canister; sockets are floor cups that light up when filled
+  const CELL = 0xffa53a
+  const cageMat = mats.rail
+  const cells = (level.cells ?? []).map(() => {
+    const g = new THREE.Group()
+    for (const y of [0.03, 0.39]) add(new THREE.CylinderGeometry(0.13, 0.13, 0.06, 20), cageMat, 0, y, 0, g).castShadow = true
+    const core = glowMat(CELL, 2.5)
+    add(new THREE.CylinderGeometry(0.085, 0.085, 0.3, 16), core, 0, 0.21, 0, g)
+    for (let k = 0; k < 4; k++) {
+      const a = (k * Math.PI) / 2 + Math.PI / 4
+      add(new THREE.BoxGeometry(0.025, 0.3, 0.025), cageMat, Math.sin(a) * 0.11, 0.21, Math.cos(a) * 0.11, g)
+    }
+    const handle = add(new THREE.TorusGeometry(0.06, 0.012, 6, 16, Math.PI), cageMat, 0, 0.42, 0, g)
+    handle.rotation.y = Math.PI / 2
+    group.add(g)
+    return { g, core, shown: null }
+  })
+  const sockets = (level.sockets ?? []).map((sk) => {
+    const g = new THREE.Group()
+    g.position.set(...sk.at)
+    add(new THREE.BoxGeometry(0.8, 0.04, 0.8), mats.dark, 0, 0.02, 0, g).receiveShadow = true
+    add(new THREE.CylinderGeometry(0.2, 0.24, 0.1, 24), mats.metal, 0, 0.05, 0, g).castShadow = true
+    const ring = glowMat(CELL, 0.6)
+    const r = add(new THREE.TorusGeometry(0.2, 0.018, 8, 32), ring, 0, 0.1, 0, g)
+    r.rotation.x = Math.PI / 2
+    const symMat = new THREE.MeshBasicMaterial({ map: symbol("hex"), transparent: true, color: new THREE.Color(1, 0.4, 0.15), depthWrite: false })
+    const sym = add(new THREE.PlaneGeometry(0.62, 0.62), symMat, 0, 0.042, 0, g)
+    sym.rotation.x = -Math.PI / 2
+    group.add(g)
+    return { ring, symMat, lit: 0 }
   })
 
   const laserCore = basic(6, 0.35, 0.25)
@@ -383,7 +434,10 @@ export function buildRoom(level, { quality, accent }) {
     const body = add(new THREE.SphereGeometry(0.24, 24, 16), mats.dark, 0, 0, 0, g)
     body.castShadow = true
     add(new THREE.TorusGeometry(0.34, 0.03, 8, 32), mats.metal, 0, 0, 0, g).rotation.x = Math.PI / 2
-    for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.06, 0.04, 0.36), mats.metal, s * 0.36, 0, 0, g)
+    const rotor = new THREE.Group()
+    for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.06, 0.04, 0.36), mats.metal, s * 0.36, 0, 0, rotor)
+    g.add(rotor)
+    g.rotation.order = "YXZ" // yaw, then lean
     const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.8, 0.4) })
     add(new THREE.SphereGeometry(0.075, 16, 12), eyeMat, 0, 0, 0.2, g)
     const coneLen = d.range ?? 9
@@ -401,7 +455,7 @@ export function buildRoom(level, { quality, accent }) {
     const beam = add(new THREE.CylinderGeometry(0.012, 0.012, 1, 6, 1, true), basic(0.6, 2.4, 3), 0, 0, 0)
     beam.visible = false
     group.add(g)
-    return { g, eyeMat, coneMat, spot, beam }
+    return { g, eyeMat, coneMat, spot, beam, rotor, last: null }
   })
 
   // the port: a ring on the floor, glyphs turning, a column of light
@@ -448,19 +502,10 @@ export function buildRoom(level, { quality, accent }) {
     return { mat, light, log: t.log }
   })
 
-  // dust in the air
+  // dust in the air, rising slowly through the lamp light
   let dust = null
   if (q >= 1) {
-    const n = [0, 250, 450, 700][q]
-    const pos = new Float32Array(n * 3)
-    for (let i = 0; i < n; i++) {
-      pos[i * 3] = B.x0 + Math.random() * (B.x1 - B.x0)
-      pos[i * 3 + 1] = Math.random() * B.h
-      pos[i * 3 + 2] = B.z0 + Math.random() * (B.z1 - B.z0)
-    }
-    const geo = new THREE.BufferGeometry()
-    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3))
-    dust = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.035, map: radial, color: th.lamp, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }))
+    dust = motes([0, 250, 450, 700][q], { min: [B.x0, 0, B.z0], max: [B.x1, B.h, B.z1] }, { size: 0.035, color: th.lamp, opacity: 0.5, fall: -0.04, sway: 0.2 })
     group.add(dust)
   }
 
@@ -479,12 +524,33 @@ export function buildRoom(level, { quality, accent }) {
     })
     level.doors.forEach((d, i) => {
       const D = doors[i]
-      D.slab.position.y = D.base + v.doors[i] * D.H
+      // the locks let go with a jolt, then the slab eases up; eased stays above the sim's box once she fits under (o > 0.5)
+      const o = v.doors[i]
+      if (o > 0 && D.was === 0) D.kick = 1
+      D.was = o
+      D.kick = Math.max(0, D.kick - dt * 3.5)
+      D.slab.position.y = D.base + o * o * (3 - 2 * o) * D.H + Math.sin(t * 95) * 0.012 * D.kick
       for (const pip of D.pips) {
-        const ok = pip.n.inv ? !v.plates[pip.n.i] : v.plates[pip.n.i]
+        const on = pip.n.s !== undefined ? v.sockets[pip.n.s] : v.plates[pip.n.i]
+        const ok = pip.n.inv ? !on : on
         pip.mat.color.setRGB(ok ? 0.5 : 1.6, ok ? 2.6 : 0.25, ok ? 1.2 : 0.2)
       }
       D.bar.emissive.setHex(v.doors[i] > 0.01 ? 0x30ff7a : 0xff3030)
+    })
+    cells.forEach((C, i) => {
+      const c = v.cells[i]
+      const want = tmp.set(c.p[0], c.p[1] + (c.in ? 0.08 : 0), c.p[2])
+      // glide the last few centimetres into a hand or a socket; jump on a loop restart
+      if (!C.shown || C.shown.distanceTo(want) > 2.5) C.shown = want.clone()
+      else C.shown.lerp(want, 1 - Math.exp(-dt * 20))
+      C.g.position.copy(C.shown)
+      C.g.rotation.y = c.yaw
+      C.core.emissiveIntensity = c.in ? 6 : 2.2 + Math.sin(t * 3 + i) * 0.6
+    })
+    sockets.forEach((K, i) => {
+      K.lit += ((v.sockets[i] ? 1 : 0) - K.lit) * Math.min(1, dt * 10)
+      K.ring.emissiveIntensity = 0.5 + Math.sin(t * 2.5 + i) * 0.25 * (1 - K.lit) + K.lit * 5
+      K.symMat.color.setRGB(1 + K.lit * 1.6, 0.4 + K.lit * 1.4, 0.15 + K.lit * 0.5)
     })
     level.lifts.forEach((l, i) => {
       const L = lifts[i]
@@ -527,6 +593,16 @@ export function buildRoom(level, { quality, accent }) {
       const s = v.drones[i]
       D.g.position.set(s.pos[0], s.pos[1] + Math.sin(t * 2.2 + i) * 0.06, s.pos[2])
       D.g.rotation.y = s.yaw
+      // lean into its motion: nose down going forward, banked into a sideways drift
+      const vx = D.last && dt > 0 ? (s.pos[0] - D.last[0]) / dt : 0
+      const vz = D.last && dt > 0 ? (s.pos[2] - D.last[1]) / dt : 0
+      D.last = [s.pos[0], s.pos[2]]
+      const fwd = vx * Math.sin(s.yaw) + vz * Math.cos(s.yaw)
+      const side = vx * Math.cos(s.yaw) - vz * Math.sin(s.yaw)
+      const k = Math.min(1, dt * 5)
+      D.g.rotation.x += (THREE.MathUtils.clamp(fwd * 0.09, -0.3, 0.3) - D.g.rotation.x) * k
+      D.g.rotation.z += (THREE.MathUtils.clamp(-side * 0.09, -0.3, 0.3) - D.g.rotation.z) * k
+      D.rotor.rotation.y += dt * (s.state === "alert" ? 22 : 12)
       const c = s.state === "alert" ? [3.2, 0.3, 0.2] : s.state === "scan" ? [0.5, 2.2, 3] : [3, 1.6, 0.35]
       D.eyeMat.color.setRGB(...c)
       D.coneMat.uniforms.uColor.value.setRGB(c[0] / 3, c[1] / 3, c[2] / 3)
@@ -555,16 +631,7 @@ export function buildRoom(level, { quality, accent }) {
       port.colMat.uniforms.uTime.value = t
     }
     for (const T of terminals) T.mat.emissiveIntensity = v.read?.has(T.log) ? 0.7 : 1.4 + Math.sin(t * 3) * 0.2
-    if (dust) {
-      const a = dust.geometry.attributes.position
-      for (let i = 0; i < a.count; i++) {
-        let y = a.getY(i) + dt * 0.04
-        if (y > B.h) y = 0
-        a.setY(i, y)
-        a.setX(i, a.getX(i) + Math.sin(t * 0.3 + i) * dt * 0.03)
-      }
-      a.needsUpdate = true
-    }
+    dust?.tick(t)
   }
 
   return { group, update, theme: th, solids, lights, lamps }
@@ -664,6 +731,43 @@ function setpieces(level, { add, group, mats, lights, tickers, glowMat }) {
     group.add(l)
     lights.push(l)
     add(new THREE.CylinderGeometry(1.6, 1.9, 0.5, 32), mats.dark, 0, 0.25, -14.1).receiveShadow = true
+    // above the chamber roof, the 41 held in the lattice: three slow rings around the beam, each on a thread of light
+    const upper = add(new THREE.CylinderGeometry(0.35, 0.35, 5.6, 16, 1, true), beam.material, 0, 9.2, -14.1)
+    upper.renderOrder = 2
+    const crewMat = holoMaterial([0.6, 0.45, 1.3], 0.5) // the same light as Defne's echoes
+    const heads = new THREE.InstancedMesh(new THREE.SphereGeometry(0.11, 12, 8).translate(0, 0.78, 0), crewMat, 41)
+    const bodies = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.16, 0.8, 4, 10).translate(0, 0.08, 0), crewMat, 41)
+    const crew = Array.from({ length: 41 }, (_, i) => {
+      const ring = i < 12 ? 0 : i < 26 ? 1 : 2
+      const n = [12, 14, 15][ring]
+      const k = i - [0, 12, 26][ring]
+      return { r: 4.4 + ring * 1.5, y: 7.2 + ring * 1.5, a: (k / n) * Math.PI * 2 + ring, dir: ring % 2 ? -1 : 1, tilt: 0.25 + (i % 5) * 0.08 }
+    })
+    const threads = new THREE.BufferGeometry()
+    threads.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(41 * 6), 3))
+    const threadLines = new THREE.LineSegments(threads, new THREE.LineBasicMaterial({ color: new THREE.Color(0.5, 0.4, 1), transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false }))
+    threadLines.frustumCulled = false
+    group.add(heads, bodies, threadLines)
+    const m4 = new THREE.Matrix4()
+    const q4 = new THREE.Quaternion()
+    const e4 = new THREE.Euler()
+    const one = new THREE.Vector3(1, 1, 1)
+    const at = new THREE.Vector3()
+    tickers.push((t) => {
+      crewMat.uniforms.uTime.value = t
+      const pos = threads.attributes.position.array
+      crew.forEach((c, i) => {
+        const a = c.a + t * 0.04 * c.dir
+        at.set(Math.sin(a) * c.r, c.y + Math.sin(t * 0.6 + i) * 0.15, -14.1 + Math.cos(a) * c.r)
+        q4.setFromEuler(e4.set(-c.tilt, a + Math.PI, 0, "YXZ")) // facing the beam, leaning back into it
+        m4.compose(at, q4, one)
+        heads.setMatrixAt(i, m4)
+        bodies.setMatrixAt(i, m4)
+        pos.set([at.x, at.y + 0.4, at.z, 0, c.y + 0.6, -14.1], i * 6)
+      })
+      heads.instanceMatrix.needsUpdate = bodies.instanceMatrix.needsUpdate = true
+      threads.attributes.position.needsUpdate = true
+    })
     tickers.push((t) => {
       cage.rotation.y = t * 0.3
       cage.rotation.x = t * 0.17

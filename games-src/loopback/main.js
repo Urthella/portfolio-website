@@ -5,15 +5,18 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js"
 import * as audio from "./audio/audio.js"
 import { makeInput } from "./input.js"
 import { makeActors } from "./render/actors.js"
+import { makeHale } from "./render/hale.js"
+import { makePaths } from "./render/paths.js"
 import { makeCamera } from "./render/camera.js"
-import { makePost } from "./render/post.js"
+import { fogNode, grade, makePost, setAtmosphere } from "./render/post.js"
 import { buildRoom } from "./render/room.js"
 import { makeSky } from "./render/sky.js"
 import { surfaces } from "./render/textures.js"
 import { LEVELS, levelById } from "./sim/levels.js"
-import { createWorld, echoFrame, stepWorld, TICK } from "./sim/world.js"
+import { createWorld, echoFrame, onPlate, stepWorld, TICK } from "./sim/world.js"
 import { makeDirector } from "./story/director.js"
-import { ENDINGS, LOGS, UI } from "./story/text.js"
+import { hintClock } from "./story/hints.js"
+import { ENDINGS, LINES, LOGS, UI } from "./story/text.js"
 import { makeUI } from "./ui/ui.js"
 
 const SAVE_KEY = "games:loopback"
@@ -78,46 +81,48 @@ const canvas = document.createElement("canvas")
 canvas.id = "view"
 canvas.tabIndex = 0
 document.body.prepend(canvas)
-let renderer
-try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" })
-  if (!renderer.capabilities.isWebGL2) throw new Error("webgl2")
-} catch {
-  ui.loading.error(UI.noWebgl[state.lang])
-  throw new Error("LOOPBACK needs WebGL 2")
-}
+// WebGPU where the browser has it, WebGL 2 otherwise: three picks the backend at init()
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: "high-performance", forceWebGL: params.has("webgl") })
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 renderer.outputColorSpace = THREE.SRGBColorSpace
-renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFShadowMap
+
+/** The GPU's name as the backend reports it: a WebGPU vendor and architecture, or the WebGL renderer string. */
+function gpuName() {
+  const b = renderer.backend
+  if (b.isWebGPUBackend) {
+    const i = b.device?.adapterInfo ?? {}
+    return `webgpu ${i.vendor ?? ""} ${i.architecture ?? ""} ${i.description ?? ""}`
+  }
+  const gl = b.gl
+  const dbg = gl?.getExtension("WEBGL_debug_renderer_info")
+  return dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : ""
+}
 
 function autoQuality() {
   if (params.get("quality") && QUALITIES.includes(params.get("quality"))) return params.get("quality")
-  const gl = renderer.getContext()
-  const dbg = gl.getExtension("WEBGL_debug_renderer_info")
-  const gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : ""
+  const gpu = gpuName()
   if (/swiftshader|llvmpipe|software|basic render/i.test(gpu)) return "low"
-  if (state.touch) return "low"
-  if (/intel|mali|adreno|powervr|apple gpu/i.test(gpu)) return "medium"
-  if (/rtx ?[2-9]0|rx ?[6-9]\d{3}|apple m\d+ (pro|max|ultra)/i.test(gpu)) return "ultra"
+  if (state.touch) return "low" // phones and tablets; an ARM laptop or a Chromebook still gets medium
+  if (/qualcomm|arm|mali|adreno|powervr|img-tec|intel|apple gpu/i.test(gpu)) return "medium"
+  if (/rtx ?[2-9]0|rx ?[6-9]\d{3}|apple m\d+ (pro|max|ultra)|nvidia (turing|ampere|lovelace|blackwell)|amd rdna-?[2-9]/i.test(gpu)) return "ultra"
+  if (/apple/i.test(gpu)) return "medium" // WebGPU on a Mac reports "apple metal-3", without the chip
   return "high"
 }
-let quality = state.settings.quality === "auto" ? autoQuality() : state.settings.quality
+let quality = "medium"
 const pixelRatio = () => Math.min(devicePixelRatio, [0.75, 1, 1.5, 2][QUALITIES.indexOf(quality)]) * (quality === "low" ? 0.85 : 1)
-renderer.setPixelRatio(pixelRatio())
-renderer.setSize(innerWidth, innerHeight, false)
-renderer.shadowMap.enabled = quality !== "low"
-
-const pmrem = new THREE.PMREMGenerator(renderer)
-const envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
 
 /* ---------- scenes ---------- */
 const scene = new THREE.Scene()
-scene.environment = envMap
+scene.fogNode = fogNode
 const cam = makeCamera(innerWidth / innerHeight)
 let sky = null
-let post = null
+let postGame = null
+let postSky = null
 let actors = null
+let paths = null
+let hale = null
+let hints = hintClock()
 let room = null
 let level = null
 let world = null
@@ -152,18 +157,37 @@ function disposeRoom() {
   room = null
 }
 
+let pmrem = null
+let probe = null
+const NEUTRAL = [0, 0, 0, 1, 1, 1, 1]
+function setGrade(g = NEUTRAL, wet = 0.35) {
+  grade.uLift.value.setRGB(g[0], g[1], g[2])
+  grade.uGain.value.setRGB(g[3], g[4], g[5])
+  grade.uSat.value = g[6]
+  grade.uWet.value = wet
+}
+
 let prev = null
 function loadLevel(id) {
   disposeRoom()
   director.reset()
   level = levelById(id)
   world = createWorld(level)
+  hints = hintClock()
+  hale.reset()
   room = buildRoom(level, { quality, accent })
   scene.add(room.group)
   const th = room.theme
-  scene.fog = new THREE.FogExp2(th.fog, th.fogDensity)
+  setAtmosphere(th.fog, th.lamp, th.fogDensity)
   scene.background = new THREE.Color(th.fog)
   renderer.toneMappingExposure = th.exposure
+  setGrade(th.grade, th.wet)
+  // reflections come from the room itself: a probe in its middle, at eye height
+  const B = level.bounds
+  probe?.dispose()
+  probe = pmrem.fromScene(room.group, 0.02, 0.1, 80, { size: quality === "low" ? 64 : 128, position: new THREE.Vector3((B.x0 + B.x1) / 2, 1.6, (B.z0 + B.z1) / 2) })
+  scene.environment = probe.texture
+  scene.environmentIntensity = 2.2
   actors.setLevel(level)
   cam.st.yaw = 0
   cam.st.pitch = 0.26
@@ -219,7 +243,14 @@ function view(alpha) {
     const scanned = world.drones.some((d) => d.state === "scan" && d.target === i)
     return { p: [g[0] + (f[0] - g[0]) * k, g[1] + (f[1] - g[1]) * k, g[2] + (f[2] - g[2]) * k], yaw: lerpAngle(g[3], f[3], k), speed: f[4], grounded: !!f[5], scanned }
   })
-  return { player, proj, echoes }
+  // a carried cell rides in its carrier's hands at the interpolated pose, not a tick behind
+  const cells = world.cells.map((c) => {
+    const b = c.by === "you" ? player : c.by === "proj" ? proj : typeof c.by === "number" ? echoes[c.by] : null
+    if (!b) return { p: c.pos, yaw: 0, in: !!c.in }
+    b.carry = new THREE.Vector3(b.p[0] + Math.sin(b.yaw) * 0.32, b.p[1] + 1.05, b.p[2] + Math.cos(b.yaw) * 0.32)
+    return { p: [b.carry.x, b.carry.y - 0.21, b.carry.z], yaw: b.yaw, in: false }
+  })
+  return { player, proj, echoes, cells, loopT: world.loopT }
 }
 
 /* ---------- events ---------- */
@@ -248,6 +279,7 @@ function onEvents(ev) {
         break
       case "restart":
       case "clear":
+        if (e.type === "clear") hints.fail() // wiping every echo means the plan did not work
         audio.sfx.rewind()
         fx.rewind = 0.6
         cam.st.snap = true
@@ -259,6 +291,7 @@ function onEvents(ev) {
         cam.st.snap = true
         if (!reduceMotion.matches) cam.st.shake = 1
         director.bark(`death_${e.cause}`)
+        hints.fail()
         break
       case "takeLost":
         if (e.cause === "drone" || e.cause === "fall") {
@@ -266,12 +299,14 @@ function onEvents(ev) {
           fx.rewind = 0.8
           cam.st.snap = true
           director.bark(`takeLost_${e.cause}`)
+          hints.fail()
         }
         break
       case "paradox":
         audio.sfx.paradox()
         actors.paradox(e.echo)
         director.bark("paradox")
+        hints.fail()
         break
       case "derez":
         audio.sfx.derez()
@@ -286,6 +321,13 @@ function onEvents(ev) {
         break
       case "plate":
         audio.sfx.plate(e.down)
+        break
+      case "pickup":
+      case "drop":
+        audio.sfx.cell(e.type)
+        break
+      case "socket":
+        if (e.on) audio.sfx.cell("seat")
         break
       case "jump":
         audio.sfx.jump()
@@ -308,7 +350,10 @@ function onEvents(ev) {
     }
   }
 }
-director.onLine((key) => actors?.summon(key))
+director.onLine((key, who) => {
+  actors?.summon(key)
+  if (who === "H") hale?.talk()
+})
 
 /* ---------- flow ---------- */
 const read = new Set(save.read ?? [])
@@ -336,7 +381,7 @@ async function exitRoom(id) {
   const next = LEVELS[LEVELS.indexOf(level) + 1]
   const newChapter = next.chapter !== level.chapter
   loadLevel(next.id)
-  if (newChapter) await ui.card.chapter(next.chapter)
+  if (newChapter) await chapterShot(next.chapter)
   ui.fade(false)
   state.mode = "playing"
 }
@@ -351,12 +396,88 @@ async function startGame(id, { card = true } = {}) {
   view3d = "game"
   firstTake = firstEcho = false
   loadLevel(id)
-  if (card) await ui.card.chapter(level.chapter)
+  if (card) await chapterShot(level.chapter)
   ui.fade(false)
   ui.hud.show(true)
   if (state.touch) ui.touch.enable()
   else input.lock()
   state.mode = "playing"
+}
+
+/** While a scene plays, any key, click, tap or pad button skips it: hold(ms) waits unless skipped; done() stops listening. */
+function skippable() {
+  let skipped = false
+  const padDown = () => !!navigator.getGamepads?.().some((g) => g?.buttons.some((b) => b.pressed))
+  let padWas = padDown() // the press that started the scene doesn't count
+  const skip = (e) => {
+    if (e.type !== "keydown" || !e.repeat) skipped = true
+  }
+  addEventListener("keydown", skip)
+  addEventListener("pointerdown", skip)
+  ui.skip(true)
+  return {
+    get skipped() {
+      return skipped
+    },
+    hold: (ms) =>
+      new Promise((r) => {
+        const end = performance.now() + ms
+        const tick = () => {
+          const pad = padDown()
+          if (pad && !padWas) skipped = true
+          padWas = pad
+          if (skipped || performance.now() >= end) r()
+          else setTimeout(tick, 50)
+        }
+        tick()
+      }),
+    done() {
+      removeEventListener("keydown", skip)
+      removeEventListener("pointerdown", skip)
+      ui.skip(false)
+    },
+  }
+}
+
+/** Speak lines as subtitles, one after another, until they run out or the scene is skipped. */
+async function speak(lines, s, show = 3600, gap = 4200) {
+  for (const [who, en, tr] of lines) {
+    if (s.skipped) break
+    audio.sfx.speak(who)
+    ui.subtitle(who, state.lang === "tr" ? tr : en, show)
+    await s.hold(gap)
+  }
+  ui.clearSub()
+}
+
+/* the opening: the station from the ice while HALE retries its call, then down */
+async function intro() {
+  audio.initAudio()
+  ui.title.hide()
+  ui.sheet.close()
+  state.mode = "intro"
+  skyMode = "intro"
+  introAt = clock
+  const s = skippable()
+  await s.hold(2200)
+  await speak(LINES.intro, s, 2900, 3400)
+  s.done()
+  await startGame("p1")
+}
+
+/* a chapter opens over its first room: the title on a veil while the camera swings round to her */
+let cine = null
+async function chapterShot(n) {
+  const s = skippable()
+  cine = { at: clock, yaw: cam.st.yaw, pitch: cam.st.pitch }
+  ui.card.el.classList.add("soft")
+  ui.fade(false)
+  await ui.card.chapter(n, s.hold)
+  s.done()
+  cam.st.yaw = cine.yaw
+  cam.st.pitch = cine.pitch
+  cine = null
+  ui.card.el.classList.remove("soft")
 }
 
 function showTitle() {
@@ -380,7 +501,7 @@ function titleMenu() {
   const items = []
   const resumeRoom = save.room && levelById(save.room)
   if (resumeRoom && save.room !== "p1") items.push({ label: ui.t("continue"), sub: L(UI.roomNames[save.room]), run: () => play(() => startGame(save.room)) })
-  items.push({ label: ui.t("newGame"), run: () => play(() => startGame("p1")) })
+  items.push({ label: ui.t("newGame"), run: () => play(intro) })
   items.push({ label: ui.t("chapters"), run: () => ui.sheet.chapters(save.unlocked, (id) => play(() => startGame(id))) })
   items.push({ label: ui.t("settings"), run: () => ui.sheet.settings(onSetting, titleMenu) })
   items.push({ label: ui.t("credits"), run: () => ui.sheet.credits() })
@@ -490,24 +611,16 @@ async function ending(id) {
     audio.swell()
     ui.fade(false)
   }
-  for (const [who, en, tr] of E.lines) {
-    audio.sfx.speak(who)
-    const text = state.lang === "tr" ? tr : en
-    ui.subtitle(who, text, 3600)
-    await wait(4200)
-  }
-  ui.clearSub()
-  if (id === "stay") {
+  const s = skippable()
+  await speak(E.lines, s)
+  if (id === "stay" && !s.skipped) {
     ui.card.show(`<div class="line">${E.card[state.lang]}</div>`)
-    await wait(3200)
+    await s.hold(3200)
     ui.card.hide()
-    await wait(900)
-    const [who, en, tr] = E.after
-    audio.sfx.speak(who)
-    ui.subtitle(who, state.lang === "tr" ? tr : en, 3000)
-    await wait(3600)
-    ui.clearSub()
-  } else await wait(2500)
+    await s.hold(900)
+    await speak([E.after], s, 3000, 3600)
+  } else await s.hold(2500)
+  s.done()
   const L = (o) => o[state.lang]
   ui.card.show(
     `<div class="line">${L(E.title)}</div>${id === "release" ? `<p class="small">${L(E.card)}</p>` : ""}
@@ -547,7 +660,9 @@ for (const b of ui.touch.el.querySelectorAll("[data-b]")) {
     e.preventDefault()
     t0 = performance.now()
     if (b.dataset.b !== "restart") input.press(b.dataset.b)
+    if (b.dataset.b === "jump") input.hold("TouchJump", true)
   })
+  if (b.dataset.b === "jump") for (const ev of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(ev, () => input.hold("TouchJump", false))
   if (b.dataset.b === "restart") b.addEventListener("pointerup", () => input.press(performance.now() - t0 > 800 ? "clear" : "restart"))
 }
 ui.touch.el.querySelector(".pause").addEventListener("click", () => pause())
@@ -564,7 +679,6 @@ addEventListener("keydown", (e) => {
 })
 addEventListener("resize", () => {
   renderer.setSize(innerWidth, innerHeight, false)
-  post?.resize(innerWidth, innerHeight)
   cam.cam.aspect = innerWidth / innerHeight
   cam.cam.updateProjectionMatrix()
   if (sky) {
@@ -579,9 +693,12 @@ document.addEventListener("visibilitychange", () => {
 /* ---------- render setup ---------- */
 let view3d = "sky"
 let skyMode = "title"
+let introAt = 0
 function rebuildPost() {
-  post?.composer.dispose()
-  post = makePost(renderer, view3d === "sky" ? sky.scene : scene, view3d === "sky" ? sky.camera : cam.cam, quality)
+  postGame?.dispose()
+  postSky?.dispose()
+  postGame = makePost(renderer, scene, cam.cam, quality)
+  postSky = makePost(renderer, sky.scene, sky.camera, quality, { reflect: false, occlude: false })
 }
 
 /* menus with a gamepad: the d-pad moves between buttons, A presses one, Start closes a sheet */
@@ -601,8 +718,8 @@ let acc = 0
 let last = performance.now()
 let doorWas = []
 const pending = {}
-let stepDist = 0
 let wasGrounded = true
+let airVy = 0
 const fps = { t: 0, n: 0, low: 0 }
 
 function frame(now) {
@@ -623,13 +740,17 @@ function frame(now) {
     let steps = 0
     while (acc >= TICK && steps < 8 && state.mode === "playing") {
       prev = snapshot()
-      const ev = stepWorld(world, { x, z, ...pending })
+      const ev = stepWorld(world, { x, z, jumpHeld: inp.jumpHeld, ...pending })
       for (const k in pending) delete pending[k]
       acc -= TICK
       steps++
       onEvents(ev)
     }
     if (steps === 8) acc = 0
+    if (hints.tick(dt, director.busy())) {
+      director.play(`hint_${level.id}`, { once: false })
+      hale.guide(level.hintAt)
+    }
     if (inp.pause) pause()
     monitor(dt)
   } else {
@@ -640,46 +761,69 @@ function frame(now) {
   // draw
   if (view3d === "game" && world && room) {
     const v = view(state.mode === "playing" ? acc / TICK : 1)
+    attend(v.player)
     actors.update(v, dt, clock)
-    room.update(liveView(), dt, clock)
+    paths.update(world)
+    room.update(liveView(v), dt, clock)
     const focus = v.proj ?? v.player
+    if (cine) {
+      // swing in from high and to the side, settling where play begins
+      const k = Math.min(1, (clock - cine.at) / 2.8)
+      const e = 1 - (1 - k) ** 3
+      cam.st.yaw = cine.yaw + 1.2 * (1 - e)
+      cam.st.pitch = cine.pitch + 0.4 * (1 - e)
+    }
     const boxes = [...world.statics, ...world.doors.map((d) => d.box), ...world.lifts.map((l) => l.box)]
     cam.update(focus.p, dt, boxes)
+    hale.root.visible = true
+    hale.update(dt, clock, focus.p, cam.st.yaw, v.player.look)
     actors.player.root.visible = v.proj || cam.st.cur > 0.75
-    sounds(v, dt)
+    sounds(v)
     ui.hud.update({
       max: world.maxEchoes,
-      echoes: world.echoes.map((e) => e.alive),
+      tracks: world.echoes.map((e) => ({ len: e.frames.length / world.takeTicks, alive: e.alive, marks: plateMarks(e.frames) })),
       recording: world.mode === "recording",
       loopT: world.loopT * TICK,
+      loopK: world.loopT / world.takeTicks,
       takeK: world.take ? (world.take.length - 1) / world.takeTicks : 0,
       takeLeft: world.take ? (world.takeTicks - world.take.length + 1) * TICK : 0,
       holdQ: inp.holdingQ,
       prompt: state.mode === "playing" ? world.prompt : null,
     })
-    if (post.composer.passes[0].scene !== scene) {
-      post.setScene(scene)
-      post.setCamera(cam.cam)
-    }
   } else if (sky) {
+    if (hale) hale.root.visible = false
     sky.update(clock, dt)
-    sky.shot(skyMode, clock)
-    if (post.composer.passes[0].scene !== sky.scene) {
-      post.setScene(sky.scene)
-      post.setCamera(sky.camera)
-      renderer.toneMappingExposure = 1.1
-    }
+    sky.shot(skyMode, skyMode === "intro" ? clock - introAt : clock)
+    renderer.toneMappingExposure = 1.1
+    setGrade()
   }
   fx.rewind = Math.max(0, fx.rewind - dt * 1.4)
   fx.hit = Math.max(0, fx.hit - dt * 2)
-  post.grade.uTime.value = clock
-  post.grade.uRewind.value = fx.rewind
-  post.grade.uHit.value = fx.hit
-  post.composer.render(dt)
+  grade.uTime.value = clock
+  grade.uRewind.value = fx.rewind
+  grade.uHit.value = fx.hit
+  ;(view3d === "game" && world && room ? postGame : postSky).render()
 }
 
-function liveView() {
+const marks = new WeakMap()
+/** Where along the take limit an echo steps onto a plate (fractions), for the loop timeline. */
+function plateMarks(frames) {
+  if (marks.has(frames)) return marks.get(frames)
+  const out = []
+  let was = false
+  frames.forEach((f, i) => {
+    const on = world.plates.some((p) => onPlate(f, p))
+    if (on && !was) out.push(i / world.takeTicks)
+    was = on
+  })
+  marks.set(frames, out)
+  return out
+}
+
+function liveView(v) {
   return {
+    cells: v.cells,
+    sockets: world.sockets.map((s) => !!world.down[s.id]),
     plates: world.plates.map((p) => p.down),
     doors: world.doors.map((d) => d.o),
     lifts: world.lifts.map((l) => l.u),
@@ -695,18 +839,26 @@ function liveView() {
   }
 }
 
+const gaze = new THREE.Vector3()
+const touch = new THREE.Vector3()
+/** Defne looks at a console she is near, and puts a hand on it while she reads. */
+function attend(b) {
+  const t = world.terminals.find((t) => Math.hypot(t.at[0] - b.p[0], t.at[2] - b.p[2]) < 3)
+  b.look = t ? gaze.set(t.at[0], t.at[1] + 1.25, t.at[2]) : null
+  b.reach = t && state.mode === "log" ? touch.set(t.at[0], t.at[1] + 1.1, t.at[2]) : null
+  if (b.reach) b.yaw = Math.atan2(t.at[0] - b.p[0], t.at[2] - b.p[2]) // turn to it; the sim keeps its own yaw
+}
+
 const tmpFwd = new THREE.Vector3()
-function sounds(v, dt) {
-  // footsteps of whoever you control
+function sounds(v) {
+  // footsteps come from the rigs' feet landing (see boot); landings from the sim
   const b = v.proj ?? v.player
-  if (b.grounded && b.speed > 0.8) {
-    stepDist += b.speed * dt
-    if (stepDist > 0.72) {
-      stepDist = 0
-      audio.sfx.step(level.theme === "hydro" || level.id === "c3b" ? 1 : 0)
-    }
+  if (b.grounded && !wasGrounded) {
+    audio.sfx.land()
+    // the camera takes a little of a hard landing
+    if (!reduceMotion.matches) cam.st.dipV += Math.max(-1.2, airVy * 0.14)
   }
-  if (b.grounded && !wasGrounded) audio.sfx.land()
+  if (!b.grounded) airVy = b.vy
   wasGrounded = b.grounded
   // doors
   world.doors.forEach((d, i) => {
@@ -736,7 +888,7 @@ function sounds(v, dt) {
   audio.setTension(tense)
 }
 
-/** Auto quality: if frames stay slow, step down one tier. */
+/** Auto quality: if frames stay slow, step down one tier. High and up aim at 60 fps, medium at 30. */
 function monitor(dt) {
   if (state.settings.quality !== "auto" || quality === "low" || params.get("quality")) return
   fps.t += dt
@@ -744,7 +896,7 @@ function monitor(dt) {
   if (fps.t < 3) return
   const avg = fps.n / fps.t
   fps.t = fps.n = 0
-  fps.low = avg < 42 ? fps.low + 1 : 0
+  fps.low = avg < (quality === "medium" ? 26 : 42) ? fps.low + 1 : 0
   if (fps.low >= 2) {
     fps.low = 0
     setQuality(QUALITIES[QUALITIES.indexOf(quality) - 1])
@@ -754,12 +906,32 @@ function monitor(dt) {
 /* ---------- boot ---------- */
 async function boot() {
   ui.loading.set(0.1)
-  await wait(30)
+  try {
+    await renderer.init()
+  } catch {
+    ui.loading.error(UI.noWebgl[state.lang])
+    throw new Error("LOOPBACK needs WebGPU or WebGL 2")
+  }
+  // ?quality= wins over the saved setting, so a link can pin a tier
+  quality = QUALITIES.includes(params.get("quality")) ? params.get("quality") : state.settings.quality === "auto" ? autoQuality() : state.settings.quality
+  renderer.setPixelRatio(pixelRatio())
+  renderer.setSize(innerWidth, innerHeight, false)
+  renderer.shadowMap.enabled = quality !== "low"
+  pmrem = new THREE.PMREMGenerator(renderer)
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
   surfaces(quality)
   ui.loading.set(0.55)
   await wait(30)
   actors = makeActors(scene, quality)
+  paths = makePaths(scene)
+  hale = makeHale(scene)
   actors.setAccent(accent)
+  // the feet of whoever you control make the sound, when they actually touch down
+  const step = (who) => (_, speed) => {
+    if (speed > 0.6 && (who === "proj") === !!world?.proj) audio.sfx.step(level.theme === "hydro" || level.id === "c3b" ? 1 : 0)
+  }
+  actors.player.onStep = step("player")
+  actors.proj.onStep = step("proj")
   sky = makeSky(renderer, quality)
   ui.loading.set(0.8)
   await wait(30)

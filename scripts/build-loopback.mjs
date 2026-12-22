@@ -10,8 +10,18 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const src = join(root, "games-src", "loopback")
 const out = join(root, "public", "games", "loopback", "index.html")
 
+// three's add-ons import the bare "three" (the WebGL build); point it at the WebGPU build so the
+// bundle carries one copy of three and every material goes through the node renderer
+const threeWebGPU = {
+  name: "three-webgpu",
+  setup(b) {
+    b.onResolve({ filter: /^three$/ }, () => ({ path: join(root, "node_modules", "three", "build", "three.webgpu.js") }))
+  },
+}
+
 const js = await build({
   entryPoints: [join(src, "main.js")],
+  plugins: [threeWebGPU],
   bundle: true,
   minify: true,
   format: "iife",

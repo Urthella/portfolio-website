@@ -16,7 +16,10 @@ const G = 22
 const JUMP_V = Math.sqrt(2 * G * 1.15)
 const COYOTE = 0.12
 const BUFFER = 0.12
+const CUT = 3 // gravity multiplier while rising after jump is let go: a tap is a hop, a hold a full jump
 const PORT_R = 0.9
+const REACH = 1.2 // how close a cell or socket must be to take or seat it
+const CARRY_Y = 1 // a carried cell rides at the carrier's chest
 const CATCH = 0.45 // seconds a drone needs to see you before it calls it
 
 const box = (a) => ({ min: [a[0], a[1], a[2]], max: [a[3], a[4], a[5]], mat: a[6] })
@@ -31,7 +34,7 @@ const inside = (p, b) =>
   p[0] >= b.min[0] && p[0] <= b.max[0] && p[1] >= b.min[1] && p[1] <= b.max[1] && p[2] >= b.min[2] && p[2] <= b.max[2]
 
 const body = (p, yaw = 0) => ({ p: [...p], v: [0, 0, 0], yaw, grounded: true, ground: null, coyote: 0, jumpBuf: 0 })
-const frameOf = (b) => [b.p[0], b.p[1], b.p[2], b.yaw, Math.hypot(b.v[0], b.v[2]), b.grounded ? 1 : 0]
+const frameOf = (b, act = false) => [b.p[0], b.p[1], b.p[2], b.yaw, Math.hypot(b.v[0], b.v[2]), b.grounded ? 1 : 0, act ? 1 : 0]
 
 export function createWorld(level) {
   const w = {
@@ -57,6 +60,8 @@ export function createWorld(level) {
     }),
     drones: (level.drones ?? []).map((d) => ({ speed: 2, fov: 70, range: 9, scan: 2.5, sweep: 0, period: 6, ...d })),
     terminals: level.terminals ?? [],
+    cells: (level.cells ?? []).map((c) => ({ ...c, pos: [...c.at], by: null, in: null })),
+    sockets: level.sockets ?? [],
     triggers: (level.triggers ?? []).map((t) => ({ ...t, zone: box(t.box) })),
     exits: (level.exits ?? (level.exit ? [{ id: "exit", box: level.exit }] : [])).map((e) => ({ id: e.id, zone: box(e.box) })),
     killY: level.killY ?? -20,
@@ -111,11 +116,55 @@ function resetLoop(w, toPort = true) {
     d.timer = 0
     d.target = null
   }
+  for (const c of w.cells) Object.assign(c, { pos: [...c.at], by: null, in: null })
   for (const e of w.echoes) e.alive = true
   if (toPort) w.player = body(w.port ?? w.spawn, w.player.yaw)
 }
 
 const echoAt = (e, t) => e.frames[Math.min(t, e.frames.length - 1)]
+
+const reach = (a, p) => Math.hypot(a[0] - p[0], a[2] - p[2]) < REACH && Math.abs(a[1] - p[1]) < 1
+/** Feet f on plate p: inside its square and level with it. */
+export const onPlate = (f, p) => Math.abs(f[0] - p.at[0]) <= p.size / 2 && Math.abs(f[2] - p.at[2]) <= p.size / 2 && Math.abs(f[1] - p.at[1]) < 0.3
+
+const nearest = (list, at, p) =>
+  list.filter((x) => reach(at(x), p)).sort((a, b) => Math.hypot(at(a)[0] - p[0], at(a)[2] - p[2]) - Math.hypot(at(b)[0] - p[0], at(b)[2] - p[2]))[0]
+const freeSocket = (w, p) => nearest(w.sockets.filter((s) => !w.cells.some((c) => c.in === s.id)), (s) => s.at, p)
+const looseCell = (w, p) => nearest(w.cells.filter((c) => c.by === null), (c) => c.pos, p)
+
+/** The top of the highest solid under p that a loose cell can rest on (a lift rising a little still counts). */
+function restOn(p, solids) {
+  let y = -Infinity
+  for (const b of solids) {
+    if (p[0] < b.min[0] || p[0] > b.max[0] || p[2] < b.min[2] || p[2] > b.max[2]) continue
+    if (b.max[1] <= p[1] + 0.5 && b.max[1] > y) y = b.max[1]
+  }
+  return y === -Infinity ? p[1] : y
+}
+
+/** A carrier that breaks lets go of its cell where it stood. */
+function release(w, who, p) {
+  for (const c of w.cells) if (c.by === who) Object.assign(c, { by: null, pos: [p[0], p[1], p[2]] })
+}
+
+/** who presses act at p: seat or drop what they carry, or take the nearest cell. Returns whether anything happened. */
+function handle(w, who, p, ev) {
+  const held = w.cells.find((c) => c.by === who)
+  if (held) {
+    const s = freeSocket(w, p)
+    held.by = null
+    held.pos = s ? [...s.at] : [p[0], p[1], p[2]]
+    held.in = s ? s.id : null
+    ev.push(s ? { type: "socket", id: s.id, on: true } : { type: "drop", cell: held.id })
+    return true
+  }
+  const c = looseCell(w, p)
+  if (!c) return false
+  if (c.in) ev.push({ type: "socket", id: c.in, on: false })
+  Object.assign(c, { by: who, in: null })
+  ev.push({ type: "pickup", cell: c.id, by: who })
+  return true
+}
 
 function stepBody(b, input, solids) {
   const dt = TICK
@@ -144,7 +193,8 @@ function stepBody(b, input, solids) {
     b.coyote = 0
     jumped = true
   }
-  b.v[1] -= G * dt
+  // jumpHeld absent means held, so scripted inputs that only press jump still get full jumps
+  b.v[1] -= G * dt * (!jumped && b.v[1] > 0 && input.jumpHeld === false ? CUT : 1)
   const r = moveBody(b.p, b.v, dt, solids, b.grounded && !jumped)
   b.p = r.p
   b.v = r.v
@@ -211,12 +261,12 @@ export function stepWorld(w, input) {
   // plates, from where everyone stands now
   const feet = [...live.map((b) => b.p), ...echoes.filter(Boolean)]
   for (const p of w.plates) {
-    const h = p.size / 2
-    const down = feet.some((f) => Math.abs(f[0] - p.at[0]) <= h && Math.abs(f[2] - p.at[2]) <= h && Math.abs(f[1] - p.at[1]) < 0.3)
+    const down = feet.some((f) => onPlate(f, p))
     if (down !== p.down) ev.push({ type: "plate", id: p.id, down })
     p.down = down
     w.down[p.id] = down
   }
+  for (const s of w.sockets) w.down[s.id] = w.cells.some((c) => c.in === s.id)
 
   // doors slide up when open; they never close on a live body
   for (const d of w.doors) {
@@ -271,6 +321,7 @@ export function stepWorld(w, input) {
   const moving = [...w.doors.map((d) => d.box), ...w.lifts.map((l) => l.box)]
   w.echoes.forEach((e, i) => {
     if (!echoes[i] || !moving.some((b) => overlaps(echoes[i], b))) return
+    release(w, i, echoes[i])
     e.alive = false
     echoes[i] = null
     ev.push({ type: "paradox", echo: i })
@@ -344,12 +395,26 @@ export function stepWorld(w, input) {
         resetLoop(w)
         return ev
       }
-      w.echoes[w.echoes.findIndex((_, i) => echoes[i] === p)].alive = false
+      const j = w.echoes.findIndex((_, i) => echoes[i] === p)
+      release(w, j, p)
+      w.echoes[j].alive = false
     }
   }
 
+  // cells: echoes repeat the act presses of their take, then the live body acts; carried cells follow
+  w.echoes.forEach((e, i) => {
+    if (echoes[i] && w.loopT < e.frames.length && e.frames[w.loopT][6]) handle(w, i, echoes[i], ev)
+  })
+  const me = recording ? "proj" : "you"
+  const usedCell = input.act && handle(w, me, ctrl.p, ev)
+  for (const c of w.cells) {
+    const p = c.by === me ? ctrl.p : typeof c.by === "number" ? echoes[c.by] : null
+    if (p) c.pos = [p[0], p[1] + CARRY_Y, p[2]]
+    else if (c.by === null && !c.in) c.pos[1] = restOn(c.pos, solids) // loose cells fall, and ride lifts
+  }
+
   if (recording) {
-    w.take.push(frameOf(w.proj))
+    w.take.push(frameOf(w.proj, input.act))
     if (w.take.length - 1 >= w.takeTicks) endTake(w, ev, true)
   }
 
@@ -365,8 +430,18 @@ export function stepWorld(w, input) {
   }
 
   const term = w.mode === "free" && w.terminals.find((t) => Math.hypot(t.at[0] - w.player.p[0], t.at[2] - w.player.p[2]) < 1.4)
-  w.prompt = term ? { kind: "log", id: term.id, log: term.log } : w.mode === "recording" ? { kind: "recording" } : atPort(w) ? { kind: "port" } : null
-  if (input.act && term) ev.push({ type: "log", key: term.log })
+  const carried = w.cells.some((c) => c.by === me)
+  const cellAct = carried ? (freeSocket(w, ctrl.p) ? "seat" : "drop") : looseCell(w, ctrl.p) && "take"
+  w.prompt = cellAct // E acts on a cell before a terminal, so the prompt does too
+    ? { kind: cellAct }
+    : term
+      ? { kind: "log", id: term.id, log: term.log }
+      : w.mode === "recording"
+        ? { kind: "recording" }
+        : atPort(w)
+          ? { kind: "port" }
+          : null
+  if (input.act && term && !usedCell) ev.push({ type: "log", key: term.log })
   return ev
 }
 
@@ -388,5 +463,5 @@ function die(w, ev, cause) {
   return ev
 }
 
-/** Where echo i stands this tick, or null if it has desynced. [x, y, z, yaw, speed, grounded] */
+/** Where echo i stands this tick, or null if it has desynced. [x, y, z, yaw, speed, grounded, act] */
 export const echoFrame = (w, i) => (w.echoes[i].alive ? echoAt(w.echoes[i], w.loopT) : null)

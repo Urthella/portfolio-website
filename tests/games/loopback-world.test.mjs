@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { createWorld } from "../../games-src/loopback/sim/world.js"
+import { createWorld, onPlate, stepWorld } from "../../games-src/loopback/sim/world.js"
 import { kinds, play } from "./loopback-bot.mjs"
 
 const floor = [-20, -1, -20, 20, 0, 20]
@@ -152,4 +152,95 @@ test("jumping clears a waist-high box that walking cannot", () => {
   const jumper = createWorld(level)
   play(jumper, [["go", 0, -1.2], ["jump", 0, -5], ["go", 0, -5]])
   assert.ok(near(jumper.player.p[2], -5, 0.2), `ended at z ${jumper.player.p[2]}`)
+})
+
+test("letting go of jump early cuts the jump short; holding it reaches full height", () => {
+  const peak = (holdTicks) => {
+    const w = createWorld(base({ port: null }))
+    let top = 0
+    for (let i = 0; i < 90; i++) {
+      stepWorld(w, { x: 0, z: 0, jump: i === 0, jumpHeld: i < holdTicks })
+      top = Math.max(top, w.player.p[1])
+    }
+    return top
+  }
+  assert.ok(peak(90) > 1.05, `held: ${peak(90).toFixed(2)} m`)
+  assert.ok(peak(4) < 0.75, `tapped: ${peak(4).toFixed(2)} m`)
+})
+
+const cellRoom = (over) =>
+  base({
+    cells: [{ id: "c", at: [3, 0, 0] }],
+    sockets: [{ id: "s", at: [-3, 0, 0] }],
+    doors: [{ id: "d", box: [-1, 0, -5.2, 1, 2.6, -4.8], open: ["s"] }],
+    ...over,
+  })
+
+test("Defne carries a cell to its socket and the door opens; taking it out closes the door", () => {
+  const w = createWorld(cellRoom({ port: null }))
+  const ev = play(w, [["go", 3, 0], ["act"], ["go", -3, 0], ["act"], ["wait", 1]])
+  assert.deepEqual(kinds(ev).filter((k) => k === "pickup" || k === "socket"), ["pickup", "socket"])
+  assert.equal(w.doors[0].o, 1)
+  play(w, [["act"], ["go", 0, 2], ["wait", 1]])
+  assert.equal(w.doors[0].o, 0)
+  assert.ok(Math.abs(w.cells[0].pos[2] - 2) < 0.2, "she carried it away")
+})
+
+test("an echo replays carrying a cell to its socket, so the door opens every loop; each loop starts with the cell back", () => {
+  const w = createWorld(cellRoom())
+  play(w, [["take"], ["go", 3, 0], ["act"], ["go", -3, 0], ["act"], ["take"]])
+  assert.deepEqual(w.cells[0].pos, [3, 0, 0], "the loop restart put the cell back")
+  assert.equal(w.doors[0].o, 0)
+  const ev = play(w, [["wait", 4]])
+  assert.ok(kinds(ev).includes("socket"), "the echo seated it")
+  assert.equal(w.doors[0].o, 1)
+  play(w, [["restart"]])
+  assert.deepEqual(w.cells[0].pos, [3, 0, 0])
+  assert.equal(w.cells[0].by, null)
+})
+
+test("an echo broken by a paradox drops the cell it carries where it stood", () => {
+  const w = createWorld(
+    base({
+      cells: [{ id: "c", at: [1, 0, 0] }],
+      plates: [{ id: "b", at: [3, 0, 0] }],
+      doors: [{ id: "d", box: [-1, 0, -3.2, 1, 2.6, -2.8], open: ["!b"] }],
+    }),
+  )
+  play(w, [["take"], ["go", 1, 0], ["act"], ["go", 0, -3], ["take"]])
+  const ev = play(w, [["go", 3, 0], ["wait", 1]])
+  assert.ok(kinds(ev).includes("paradox"))
+  assert.equal(w.cells[0].by, null)
+  const [x, , z] = w.cells[0].pos
+  assert.ok(Math.abs(x) < 0.5 && z > -3.6 && z < -2.4, `dropped in the doorway, not at ${w.cells[0].pos}`)
+  assert.equal(w.cells[0].pos[1], 0, "on the floor")
+})
+
+test("a cell let go of in mid-air falls to the floor below", () => {
+  const w = createWorld(cellRoom({ port: null }))
+  play(w, [["go", 3, 0], ["act"], ["go", 0, 0]])
+  stepWorld(w, { x: 0, z: 0, jump: true })
+  for (let i = 0; i < 20; i++) stepWorld(w, { x: 0, z: 0 })
+  assert.ok(w.player.p[1] > 0.5, "she is in the air")
+  stepWorld(w, { x: 0, z: 0, act: true })
+  stepWorld(w, { x: 0, z: 0 })
+  assert.equal(w.cells[0].by, null)
+  assert.equal(w.cells[0].pos[1], 0)
+})
+
+test("the prompt says what E would do with a cell: take it, seat it, or put it down", () => {
+  const w = createWorld(cellRoom({ port: null }))
+  play(w, [["go", 3, 0]])
+  assert.equal(w.prompt?.kind, "take")
+  play(w, [["act"], ["go", 0, 0]])
+  assert.equal(w.prompt?.kind, "drop")
+  play(w, [["go", -3, 0]])
+  assert.equal(w.prompt?.kind, "seat")
+})
+
+test("feet are on a plate inside its square and level with it, not over its edge or mid-jump above it", () => {
+  const p = { at: [2, 0, -3], size: 1.2 }
+  assert.ok(onPlate([2.55, 0.1, -3.55], p))
+  assert.ok(!onPlate([2.65, 0, -3], p))
+  assert.ok(!onPlate([2, 0.4, -3], p))
 })
