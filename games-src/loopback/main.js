@@ -6,7 +6,7 @@ import * as audio from "./audio/audio.js"
 import { makeInput } from "./input.js"
 import { makeActors } from "./render/actors.js"
 import { makeCamera } from "./render/camera.js"
-import { makePost } from "./render/post.js"
+import { grade, makePost } from "./render/post.js"
 import { buildRoom } from "./render/room.js"
 import { makeSky } from "./render/sky.js"
 import { surfaces } from "./render/textures.js"
@@ -78,45 +78,42 @@ const canvas = document.createElement("canvas")
 canvas.id = "view"
 canvas.tabIndex = 0
 document.body.prepend(canvas)
-let renderer
-try {
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" })
-  if (!renderer.capabilities.isWebGL2) throw new Error("webgl2")
-} catch {
-  ui.loading.error(UI.noWebgl[state.lang])
-  throw new Error("LOOPBACK needs WebGL 2")
-}
+// WebGPU where the browser has it, WebGL 2 otherwise: three picks the backend at init()
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: false, powerPreference: "high-performance", forceWebGL: params.has("webgl") })
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 renderer.outputColorSpace = THREE.SRGBColorSpace
-renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFShadowMap
+
+/** The GPU's name as the backend reports it: a WebGPU vendor and architecture, or the WebGL renderer string. */
+function gpuName() {
+  const b = renderer.backend
+  if (b.isWebGPUBackend) {
+    const i = b.device?.adapterInfo ?? {}
+    return `webgpu ${i.vendor ?? ""} ${i.architecture ?? ""} ${i.description ?? ""}`
+  }
+  const gl = b.gl
+  const dbg = gl?.getExtension("WEBGL_debug_renderer_info")
+  return dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : ""
+}
 
 function autoQuality() {
   if (params.get("quality") && QUALITIES.includes(params.get("quality"))) return params.get("quality")
-  const gl = renderer.getContext()
-  const dbg = gl.getExtension("WEBGL_debug_renderer_info")
-  const gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : ""
+  const gpu = gpuName()
   if (/swiftshader|llvmpipe|software|basic render/i.test(gpu)) return "low"
-  if (state.touch) return "low"
-  if (/intel|mali|adreno|powervr|apple gpu/i.test(gpu)) return "medium"
-  if (/rtx ?[2-9]0|rx ?[6-9]\d{3}|apple m\d+ (pro|max|ultra)/i.test(gpu)) return "ultra"
+  if (state.touch || /qualcomm|arm|mali|adreno|powervr|img-tec/i.test(gpu)) return "low"
+  if (/intel|apple gpu/i.test(gpu)) return "medium"
+  if (/rtx ?[2-9]0|rx ?[6-9]\d{3}|apple m\d+ (pro|max|ultra)|nvidia (turing|ampere|lovelace|blackwell)|amd rdna-?[2-9]/i.test(gpu)) return "ultra"
   return "high"
 }
-let quality = state.settings.quality === "auto" ? autoQuality() : state.settings.quality
+let quality = "medium"
 const pixelRatio = () => Math.min(devicePixelRatio, [0.75, 1, 1.5, 2][QUALITIES.indexOf(quality)]) * (quality === "low" ? 0.85 : 1)
-renderer.setPixelRatio(pixelRatio())
-renderer.setSize(innerWidth, innerHeight, false)
-renderer.shadowMap.enabled = quality !== "low"
-
-const pmrem = new THREE.PMREMGenerator(renderer)
-const envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
 
 /* ---------- scenes ---------- */
 const scene = new THREE.Scene()
-scene.environment = envMap
 const cam = makeCamera(innerWidth / innerHeight)
 let sky = null
-let post = null
+let postGame = null
+let postSky = null
 let actors = null
 let room = null
 let level = null
@@ -564,7 +561,6 @@ addEventListener("keydown", (e) => {
 })
 addEventListener("resize", () => {
   renderer.setSize(innerWidth, innerHeight, false)
-  post?.resize(innerWidth, innerHeight)
   cam.cam.aspect = innerWidth / innerHeight
   cam.cam.updateProjectionMatrix()
   if (sky) {
@@ -580,8 +576,10 @@ document.addEventListener("visibilitychange", () => {
 let view3d = "sky"
 let skyMode = "title"
 function rebuildPost() {
-  post?.composer.dispose()
-  post = makePost(renderer, view3d === "sky" ? sky.scene : scene, view3d === "sky" ? sky.camera : cam.cam, quality)
+  postGame?.dispose()
+  postSky?.dispose()
+  postGame = makePost(renderer, scene, cam.cam, quality)
+  postSky = makePost(renderer, sky.scene, sky.camera, quality, { reflect: false, occlude: false })
 }
 
 /* menus with a gamepad: the d-pad moves between buttons, A presses one, Start closes a sheet */
@@ -657,25 +655,17 @@ function frame(now) {
       holdQ: inp.holdingQ,
       prompt: state.mode === "playing" ? world.prompt : null,
     })
-    if (post.composer.passes[0].scene !== scene) {
-      post.setScene(scene)
-      post.setCamera(cam.cam)
-    }
   } else if (sky) {
     sky.update(clock, dt)
     sky.shot(skyMode, clock)
-    if (post.composer.passes[0].scene !== sky.scene) {
-      post.setScene(sky.scene)
-      post.setCamera(sky.camera)
-      renderer.toneMappingExposure = 1.1
-    }
+    renderer.toneMappingExposure = 1.1
   }
   fx.rewind = Math.max(0, fx.rewind - dt * 1.4)
   fx.hit = Math.max(0, fx.hit - dt * 2)
-  post.grade.uTime.value = clock
-  post.grade.uRewind.value = fx.rewind
-  post.grade.uHit.value = fx.hit
-  post.composer.render(dt)
+  grade.uTime.value = clock
+  grade.uRewind.value = fx.rewind
+  grade.uHit.value = fx.hit
+  ;(view3d === "game" && world && room ? postGame : postSky).render()
 }
 
 function liveView() {
@@ -754,7 +744,19 @@ function monitor(dt) {
 /* ---------- boot ---------- */
 async function boot() {
   ui.loading.set(0.1)
-  await wait(30)
+  try {
+    await renderer.init()
+  } catch {
+    ui.loading.error(UI.noWebgl[state.lang])
+    throw new Error("LOOPBACK needs WebGPU or WebGL 2")
+  }
+  quality = state.settings.quality === "auto" ? autoQuality() : state.settings.quality
+  renderer.setPixelRatio(pixelRatio())
+  renderer.setSize(innerWidth, innerHeight, false)
+  renderer.shadowMap.enabled = quality !== "low"
+  const pmrem = new THREE.PMREMGenerator(renderer)
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+  pmrem.dispose()
   surfaces(quality)
   ui.loading.set(0.55)
   await wait(30)

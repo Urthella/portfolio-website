@@ -4,6 +4,7 @@ import * as THREE from "three"
 
 import { boxesGeometry, toBox } from "./boxes.js"
 import { shaftMaterial } from "./holo.js"
+import { motes } from "./particles.js"
 import { screenTexture, signTexture, surfaces } from "./textures.js"
 import { THEMES } from "./themes.js"
 
@@ -448,19 +449,10 @@ export function buildRoom(level, { quality, accent }) {
     return { mat, light, log: t.log }
   })
 
-  // dust in the air
+  // dust in the air, rising slowly through the lamp light
   let dust = null
   if (q >= 1) {
-    const n = [0, 250, 450, 700][q]
-    const pos = new Float32Array(n * 3)
-    for (let i = 0; i < n; i++) {
-      pos[i * 3] = B.x0 + Math.random() * (B.x1 - B.x0)
-      pos[i * 3 + 1] = Math.random() * B.h
-      pos[i * 3 + 2] = B.z0 + Math.random() * (B.z1 - B.z0)
-    }
-    const geo = new THREE.BufferGeometry()
-    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3))
-    dust = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.035, map: radial, color: th.lamp, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }))
+    dust = motes([0, 250, 450, 700][q], { min: [B.x0, 0, B.z0], max: [B.x1, B.h, B.z1] }, { size: 0.035, color: th.lamp, opacity: 0.5, fall: -0.04, sway: 0.2 })
     group.add(dust)
   }
 
@@ -555,16 +547,7 @@ export function buildRoom(level, { quality, accent }) {
       port.colMat.uniforms.uTime.value = t
     }
     for (const T of terminals) T.mat.emissiveIntensity = v.read?.has(T.log) ? 0.7 : 1.4 + Math.sin(t * 3) * 0.2
-    if (dust) {
-      const a = dust.geometry.attributes.position
-      for (let i = 0; i < a.count; i++) {
-        let y = a.getY(i) + dt * 0.04
-        if (y > B.h) y = 0
-        a.setY(i, y)
-        a.setX(i, a.getX(i) + Math.sin(t * 0.3 + i) * dt * 0.03)
-      }
-      a.needsUpdate = true
-    }
+    dust?.tick(t)
   }
 
   return { group, update, theme: th, solids, lights, lamps }

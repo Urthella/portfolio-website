@@ -1,55 +1,50 @@
 // Above the station: a frozen lake under an aurora. The title screen and the release ending live here.
 import * as THREE from "three"
-import { Reflector } from "three/addons/objects/Reflector.js"
+import { blendOverlay, color, dot, exp, abs, float, floor, Fn, fract, max, mix, normalize, positionLocal, pow, reflector, sin, smoothstep, step, uniform, vec2, vec3 } from "three/tsl"
 
+import { motes } from "./particles.js"
 import { surfaces } from "./textures.js"
 
-const skyVert = /* glsl */ `
-  varying vec3 vDir;
-  void main() {
-    vDir = normalize(position);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    gl_Position.z = gl_Position.w;
+const hash = Fn(([p]) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453)))
+const noise = Fn(([p]) => {
+  const i = floor(p)
+  const f = fract(p)
+  const u = f.mul(f).mul(f.mul(-2).add(3))
+  return mix(mix(hash(i), hash(i.add(vec2(1, 0))), u.x), mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), u.x), u.y)
+})
+const fbm = Fn(([p0]) => {
+  let p = p0
+  let s = float(0)
+  for (let i = 0, a = 0.5; i < 5; i++, a *= 0.5) {
+    s = s.add(noise(p).mul(a))
+    p = p.mul(2.03)
   }
-`
-const skyFrag = /* glsl */ `
-  uniform float uTime;
-  uniform float uBoost;
-  varying vec3 vDir;
-  float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float n(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
-  }
-  float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * n(p); p *= 2.03; a *= 0.5; } return s; }
-  void main() {
-    vec3 d = normalize(vDir);
-    float up = clamp(d.y, 0.0, 1.0);
-    vec3 col = mix(vec3(0.012, 0.02, 0.04), vec3(0.0, 0.004, 0.012), pow(up, 0.5));
-    col += vec3(0.02, 0.04, 0.07) * pow(1.0 - up, 6.0);
-    // stars
-    vec2 sp = d.xz / (d.y + 0.25) * 140.0;
-    float st = step(0.9965, h(floor(sp))) * smoothstep(0.0, 0.15, d.y);
-    col += st * vec3(0.8, 0.9, 1.0) * (0.5 + 0.5 * sin(uTime * 2.0 + h(floor(sp)) * 40.0));
-    // aurora: curtains hanging over the north
-    vec2 p = d.xz / max(d.y, 0.06);
-    float a = 0.0;
-    vec3 ac = vec3(0.0);
-    for (int i = 0; i < 3; i++) {
-      float fi = float(i);
-      float band = p.x * (0.25 + fi * 0.06) + fbm(vec2(p.x * 0.3 + uTime * 0.03 + fi * 3.0, fi)) * 2.2;
-      float y = p.y + 2.2 + fi * 0.9 + sin(band * 2.0 + uTime * 0.12) * 0.6;
-      float curtain = exp(-abs(y) * (1.6 + fi * 0.5)) * smoothstep(0.02, 0.25, d.y);
-      float rays = 0.55 + 0.45 * fbm(vec2(band * 6.0, uTime * 0.25 + fi));
-      float k = curtain * rays;
-      ac += k * mix(vec3(0.1, 1.0, 0.55), vec3(0.45, 0.25, 1.0), smoothstep(0.0, 1.6, y + 1.0) * 0.8 + fi * 0.15);
-      a += k;
+  return s
+})
+
+/** Night sky with stars and three aurora curtains hanging over the north. */
+function skyMaterial(T, boost) {
+  const m = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false })
+  m.colorNode = Fn(() => {
+    const d = normalize(positionLocal)
+    const up = d.y.clamp(0, 1)
+    const col = mix(vec3(0.012, 0.02, 0.04), vec3(0, 0.004, 0.012), pow(up, 0.5)).add(vec3(0.02, 0.04, 0.07).mul(pow(float(1).sub(up), 6))).toVar()
+    const sp = floor(d.xz.div(d.y.add(0.25)).mul(140))
+    const st = step(0.9965, hash(sp)).mul(smoothstep(0, 0.15, d.y))
+    col.addAssign(vec3(0.8, 0.9, 1).mul(st).mul(sin(T.mul(2).add(hash(sp).mul(40))).mul(0.5).add(0.5)))
+    const p = d.xz.div(max(d.y, 0.06))
+    const ac = vec3(0).toVar()
+    for (let i = 0; i < 3; i++) {
+      const band = p.x.mul(0.25 + i * 0.06).add(fbm(vec2(p.x.mul(0.3).add(T.mul(0.03)).add(i * 3), i)).mul(2.2))
+      const y = p.y.add(2.2 + i * 0.9).add(sin(band.mul(2).add(T.mul(0.12))).mul(0.6))
+      const curtain = exp(abs(y).mul(-(1.6 + i * 0.5))).mul(smoothstep(0.02, 0.25, d.y))
+      const rays = fbm(vec2(band.mul(6), T.mul(0.25).add(i))).mul(0.45).add(0.55)
+      ac.addAssign(mix(vec3(0.1, 1, 0.55), vec3(0.45, 0.25, 1), smoothstep(0, 1.6, y.add(1)).mul(0.8).add(i * 0.15)).mul(curtain.mul(rays)))
     }
-    col += ac * (0.55 + uBoost * 0.9);
-    gl_FragColor = vec4(col, 1.0);
-  }
-`
+    return col.add(ac.mul(boost.mul(0.9).add(0.55)))
+  })()
+  return m
+}
 
 export function makeSky(renderer, quality) {
   const scene = new THREE.Scene()
@@ -57,23 +52,18 @@ export function makeSky(renderer, quality) {
   const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 900)
   const S = surfaces(quality)
 
-  const skyMat = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uBoost: { value: 0 } },
-    vertexShader: skyVert,
-    fragmentShader: skyFrag,
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-  })
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(500, 48, 24), skyMat))
+  const T = uniform(0)
+  const boost = uniform(0)
+  scene.add(new THREE.Mesh(new THREE.SphereGeometry(500, 48, 24), skyMaterial(T, boost)))
 
   // the lake: a mirror under a skin of frost
   const size = 1200
-  const mirror = new Reflector(new THREE.PlaneGeometry(size, size), {
-    textureWidth: Math.min(1024, innerWidth),
-    textureHeight: Math.min(1024, innerHeight),
-    color: 0x5b6a78,
-  })
+  const reflection = reflector({ resolutionScale: quality === "low" ? 0.25 : 0.5 })
+  reflection.target.rotateX(-Math.PI / 2)
+  scene.add(reflection.target)
+  const mirrorMat = new THREE.MeshBasicNodeMaterial()
+  mirrorMat.colorNode = blendOverlay(reflection.rgb, color(0x5b6a78))
+  const mirror = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mirrorMat)
   mirror.rotation.x = -Math.PI / 2
   scene.add(mirror)
   const frostTex = S.frost.map.clone()
@@ -172,30 +162,14 @@ export function makeSky(renderer, quality) {
   }
 
   // snow
-  const n = quality === "low" ? 600 : 1800
-  const pos = new Float32Array(n * 3)
-  for (let i = 0; i < n; i++) {
-    pos[i * 3] = 9 + (Math.random() - 0.5) * 80
-    pos[i * 3 + 1] = Math.random() * 30
-    pos[i * 3 + 2] = -30 + (Math.random() - 0.5) * 80
-  }
-  const snowGeo = new THREE.BufferGeometry()
-  snowGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3))
-  const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ size: 0.12, map: glowTex, transparent: true, opacity: 0.7, depthWrite: false, color: 0xdfe8ff }))
+  const snow = motes(quality === "low" ? 600 : 1800, { min: [-31, 0, -70], max: [49, 30, 10] }, { size: 0.12, color: 0xdfe8ff, opacity: 0.7, fall: 0.85, sway: 0.6, additive: false })
   scene.add(snow)
 
   let releaseT = -1
   function update(t, dt) {
-    skyMat.uniforms.uTime.value = t
+    T.value = t
     beacon.visible = Math.sin(t * 2.2) > 0.6
-    const a = snow.geometry.attributes.position
-    for (let i = 0; i < a.count; i++) {
-      let y = a.getY(i) - dt * (0.6 + (i % 5) * 0.12)
-      if (y < 0) y = 30
-      a.setY(i, y)
-      a.setX(i, a.getX(i) + Math.sin(t * 0.5 + i) * dt * 0.3)
-    }
-    a.needsUpdate = true
+    snow.tick(t)
     for (const L of lights) {
       if (releaseT < 0) {
         L.s.material.opacity = 0.35 + 0.25 * Math.sin(t * L.speed + L.phase)
@@ -206,7 +180,7 @@ export function makeSky(renderer, quality) {
       L.s.material.opacity = Math.min(1, 0.4 + k * 0.4) * Math.max(0, 1 - L.s.position.y / 140)
       L.s.scale.setScalar(1.3 + k * 0.04)
     }
-    if (releaseT >= 0) skyMat.uniforms.uBoost.value = Math.min(1.4, (t - releaseT) * 0.12)
+    if (releaseT >= 0) boost.value = Math.min(1.4, (t - releaseT) * 0.12)
   }
 
   /** Camera paths. mode: "title" | "release" */
@@ -232,7 +206,7 @@ export function makeSky(renderer, quality) {
     },
     reset() {
       releaseT = -1
-      skyMat.uniforms.uBoost.value = 0
+      boost.value = 0
       for (const L of lights) {
         L.s.position.copy(L.base)
         L.s.scale.setScalar(1.6)
