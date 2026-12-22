@@ -847,7 +847,7 @@ function sounds(v) {
   audio.setTension(tense)
 }
 
-/** Auto quality: if frames stay slow, step down one tier. */
+/** Auto quality: if frames stay slow, step down one tier. High and up aim at 60 fps, medium at 30. */
 function monitor(dt) {
   if (state.settings.quality !== "auto" || quality === "low" || params.get("quality")) return
   fps.t += dt
@@ -855,7 +855,7 @@ function monitor(dt) {
   if (fps.t < 3) return
   const avg = fps.n / fps.t
   fps.t = fps.n = 0
-  fps.low = avg < 42 ? fps.low + 1 : 0
+  fps.low = avg < (quality === "medium" ? 26 : 42) ? fps.low + 1 : 0
   if (fps.low >= 2) {
     fps.low = 0
     setQuality(QUALITIES[QUALITIES.indexOf(quality) - 1])

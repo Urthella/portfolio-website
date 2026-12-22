@@ -75,7 +75,7 @@ export function makeSky(renderer, quality) {
   // aurora curtains with depth: three ribbons, two layers each, so they slide past each other as the camera moves
   const ribbons = []
   for (const [i, [z, y, w, h, x]] of [[-170, 24, 320, 70, -30], [-220, 34, 400, 95, 40], [-275, 46, 480, 120, -10]].entries()) {
-    for (const layer of [0, 1]) {
+    for (const layer of quality === "low" ? [0] : [0, 1]) {
       const geo = new THREE.PlaneGeometry(w, h, 96, 1)
       const p = geo.attributes.position
       for (let k = 0; k < p.count; k++) {
