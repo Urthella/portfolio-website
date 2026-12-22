@@ -411,6 +411,54 @@ html {
   animation: heartbeat 1.6s ease-in-out infinite;
 }
 
+/* utkuOS aurora wallpaper drift: CSS so it stays off the main thread a game iframe shares, and can pause in place */
+@keyframes aurora-a {
+  33% {
+    transform: translate(80px, -50px);
+  }
+  66% {
+    transform: translate(-40px, 40px);
+  }
+}
+
+@keyframes aurora-b {
+  33% {
+    transform: translate(-70px, 50px);
+  }
+  66% {
+    transform: translate(30px, -30px);
+  }
+}
+
+@keyframes aurora-c {
+  33% {
+    transform: translate(50px, -30px);
+  }
+  66% {
+    transform: translate(-50px, 20px);
+  }
+}
+
+.aurora-a {
+  animation: aurora-a 30s ease-in-out infinite;
+}
+
+.aurora-b {
+  animation: aurora-b 36s ease-in-out infinite;
+}
+
+.aurora-c {
+  animation: aurora-c 42s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-a,
+  .aurora-b,
+  .aurora-c {
+    animation: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-heartbeat {
     animation: none;

@@ -104,8 +104,9 @@ function autoQuality() {
   const gpu = gpuName()
   if (/swiftshader|llvmpipe|software|basic render/i.test(gpu)) return "low"
   if (state.touch) return "low" // phones and tablets; an ARM laptop or a Chromebook still gets medium
-  if (/qualcomm|arm|mali|adreno|powervr|img-tec|intel|apple gpu/i.test(gpu)) return "medium"
-  if (/rtx ?[2-9]0|rx ?[6-9]\d{3}|apple m\d+ (pro|max|ultra)|nvidia (turing|ampere|lovelace|blackwell)|amd rdna-?[2-9]/i.test(gpu)) return "ultra"
+  if (/qualcomm|arm|mali|adreno|powervr|img-tec|intel|apple gpu|radeon\(tm\) graphics|radeon \d{3}m\b|vega \d+ graphics/i.test(gpu)) return "medium" // incl. AMD integrated
+  // shortcut: no "amd rdna" here, so a WebGPU RX 6000/7000 starts at high: a Radeon 760M laptop iGPU reports the same "amd rdna-3"; upgrade once adapter info tells them apart
+  if (/rtx ?[2-9]0|rx ?[6-9]\d{3}|apple m\d+ (pro|max|ultra)|nvidia (turing|ampere|lovelace|blackwell)/i.test(gpu)) return "ultra"
   if (/apple/i.test(gpu)) return "medium" // WebGPU on a Mac reports "apple metal-3", without the chip
   return "high"
 }
@@ -177,6 +178,8 @@ function loadLevel(id) {
   hale.reset()
   room = buildRoom(level, { quality, accent })
   scene.add(room.group)
+  fps.t = fps.n = fps.low = 0
+  fps.skip = true // a new room compiles its shaders on the first frames: don't judge the GPU by them
   const th = room.theme
   setAtmosphere(th.fog, th.lamp, th.fogDensity)
   scene.background = new THREE.Color(th.fog)
@@ -720,7 +723,7 @@ let doorWas = []
 const pending = {}
 let wasGrounded = true
 let airVy = 0
-const fps = { t: 0, n: 0, low: 0 }
+const fps = { t: 0, n: 0, low: 0, skip: true }
 
 function frame(now) {
   requestAnimationFrame(frame)
@@ -888,18 +891,21 @@ function sounds(v) {
   audio.setTension(tense)
 }
 
-/** Auto quality: if frames stay slow, step down one tier. High and up aim at 60 fps, medium at 30. */
+/** Auto quality: if frames stay slow, step down a tier (two when far below). High and up aim at 60 fps, medium at 30. */
 function monitor(dt) {
   if (state.settings.quality !== "auto" || quality === "low" || params.get("quality")) return
   fps.t += dt
   fps.n++
-  if (fps.t < 3) return
+  if (fps.t < 2) return
   const avg = fps.n / fps.t
   fps.t = fps.n = 0
-  fps.low = avg < (quality === "medium" ? 26 : 42) ? fps.low + 1 : 0
+  if (fps.skip) return void (fps.skip = false)
+  const limit = quality === "medium" ? 26 : 42
+  fps.low = avg < limit ? fps.low + 1 : 0
   if (fps.low >= 2) {
     fps.low = 0
-    setQuality(QUALITIES[QUALITIES.indexOf(quality) - 1])
+    // far below the bar: skip a tier instead of rebuilding the room twice
+    setQuality(QUALITIES[Math.max(0, QUALITIES.indexOf(quality) - (avg < limit / 2 ? 2 : 1))])
   }
 }
 
