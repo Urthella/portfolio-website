@@ -38,7 +38,7 @@ const isGame = (id: string | undefined): id is GameId => GAMES.some((g) => g.id 
 
 export default function Arcade({ windowId, args }: AppProps) {
   const t = useT(STR)
-  const { setTitle, focus } = useOS()
+  const { setTitle, focus, isMobile } = useOS()
   const [playing, setPlaying] = useState<GameId | null>(isGame(args.game) ? args.game : null)
   const frame = useRef<HTMLIFrameElement>(null)
 
@@ -70,14 +70,14 @@ export default function Arcade({ windowId, args }: AppProps) {
 
   if (game) {
     const src = gameUrl(game.id)
-    const tool = cn("grid h-8 w-8 place-items-center rounded-md text-white/60 transition-colors hover:bg-white/10 hover:text-white", focusRing)
+    const tool = cn(isMobile ? "h-11 w-11" : "h-8 w-8", "grid place-items-center rounded-md text-white/60 transition-colors hover:bg-white/10 hover:text-white", focusRing)
     return (
       <div className="flex h-full min-h-0 flex-col bg-black">
-        <div className="flex h-10 shrink-0 items-center gap-1 border-b border-white/10 px-2">
+        <div className="flex shrink-0 items-center gap-1 border-b border-white/10 p-1">
           <button
             type="button"
             onClick={() => setPlaying(null)}
-            className={cn("inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-sm text-white/70 transition-colors hover:bg-white/10 hover:text-white", focusRing)}
+            className={cn(isMobile ? "h-11" : "h-8", "inline-flex items-center gap-1.5 rounded-md px-2 text-sm text-white/70 transition-colors hover:bg-white/10 hover:text-white", focusRing)}
           >
             <ArrowLeft aria-hidden className="h-4 w-4" />
             {t.back}
@@ -133,7 +133,7 @@ function PlayButton({ onClick, label, name }: { onClick: () => void; label: stri
       onClick={onClick}
       aria-label={`${label}: ${name}`}
       className={cn(
-        "inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-black transition-transform hover:bg-white/90 active:scale-[0.97]",
+        "inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-semibold text-black transition-transform hover:bg-white/90 active:scale-[0.97]",
         focusRing,
       )}
     >
@@ -163,9 +163,11 @@ function FeaturedGame({ game, onPlay }: { game: Game; onPlay: () => void }) {
           <span className="text-xs text-white/50">{isMobile && game.desktopFirst ? t.desktop : game.meta[lang]}</span>
         </div>
       </div>
-      <div className="absolute bottom-8 right-8 hidden aspect-video w-[36%] overflow-hidden rounded-xl border border-white/15 shadow-2xl shadow-black/60 @3xl:block">
-        <Image src="/games/covers/loopback-play.webp" alt={t.shot} fill loading="eager" sizes="400px" className="object-cover" />
-      </div>
+      {game.still && (
+        <div className="absolute bottom-8 right-8 hidden aspect-video w-[36%] overflow-hidden rounded-xl border border-white/15 shadow-2xl shadow-black/60 @3xl:block">
+          <Image src={game.still} alt={t.shot} fill loading="eager" sizes="400px" className="object-cover" />
+        </div>
+      )}
     </article>
   )
 }

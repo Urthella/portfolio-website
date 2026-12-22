@@ -7,7 +7,8 @@
     "dev": "next dev",
     "lint": "eslint .",
     "start": "next start",
-    "build:loopback": "node scripts/build-loopback.mjs"
+    "build:loopback": "node scripts/build-loopback.mjs",
+    "test": "node --test --no-warnings \"tests/games/*.test.mjs\""
   },
   "dependencies": {
     "@emailjs/browser": "^4.4.1",

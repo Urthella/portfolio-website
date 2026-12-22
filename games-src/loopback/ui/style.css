@@ -163,6 +163,8 @@ input[type="range"] { width: 180px; accent-color: var(--hale); height: 44px; }
 @keyframes subOut { to { opacity: 0; } }
 @keyframes blink { to { opacity: 0.25; } }
 
+@media (pointer: coarse) { #title .hint { display: none; } }
+
 @media (max-width: 720px) {
   #title .hint { display: none; }
   .where { left: 16px; top: 14px; }

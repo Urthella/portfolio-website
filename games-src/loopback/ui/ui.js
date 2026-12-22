@@ -36,7 +36,7 @@ export function makeUI(state) {
         <p class="tag" data-t="tagline"></p>
         <nav class="menu" aria-label="Main menu"></nav>
       </div>
-      <div class="foot"><a class="link" data-act="arcade" href="/desktop?app=arcade">${icon("back")}<span data-t="backArcade"></span></a></div>
+      <div class="foot"><a class="link" data-act="arcade" data-arcade href="/desktop?app=arcade">${icon("back")}<span data-t="backArcade"></span></a></div>
       <div class="hint mono"></div>
     </div>`)
   root.append(title)
@@ -342,7 +342,6 @@ export function makeUI(state) {
       show: () => title.classList.remove("out"),
       hide: () => title.classList.add("out"),
       menu,
-      arcadeLink: $("[data-act=arcade]", title),
     },
     hud: { el: hud, update: hudUpdate, where, show: (on) => hud.classList.toggle("off", !on) },
     subtitle,

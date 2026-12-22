@@ -9,11 +9,6 @@ import { SectionHeading } from "@/components/v2/section-heading"
 import { GAMES, type Game } from "@/data/games"
 import { useContent, useLang } from "@/data/i18n"
 
-const STR = {
-  en: { play: "Play", open: "Open the Arcade in utkuOS", desktop: "best on desktop" },
-  tr: { play: "Oyna", open: "Oyun Salonu'nu utkuOS'ta aç", desktop: "en iyisi masaüstünde" },
-}
-
 // opens utkuOS with the arcade already running that game
 const playHref = (g: Game) => `/desktop?path=~/games/${g.id}.html`
 
@@ -21,7 +16,6 @@ const playHref = (g: Game) => `/desktop?path=~/games/${g.id}.html`
 export function HomeArcade() {
   const c = useContent()
   const { lang } = useLang()
-  const t = STR[lang]
   const h = c.ui.headings.arcade
   const [featured, ...rest] = GAMES
 
@@ -44,24 +38,27 @@ export function HomeArcade() {
               LOOP<span className="text-orange-500">BACK</span>
             </h3>
             <p className="text-sm font-medium text-cyan-100/80">
-              {featured.kind[lang]} · {t.desktop}
+              {featured.kind[lang]}
+              {featured.desktopFirst && ` · ${h.desktop}`}
             </p>
             <p className="max-w-md text-pretty leading-relaxed text-white/75">{featured.pitch[lang]}</p>
             <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2">
               <Link
                 href={playHref(featured)}
-                aria-label={`${t.play}: ${featured.title}`}
-                className="inline-flex h-11 items-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-black transition-transform after:absolute after:inset-0 after:content-[''] hover:bg-white/90 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+                aria-label={`${h.play}: ${featured.title}`}
+                className="inline-flex h-11 items-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-black outline-none transition-transform after:absolute after:inset-0 after:content-[''] hover:bg-white/90 focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#05070d] active:scale-[0.97]"
               >
                 <Play aria-hidden className="h-4 w-4 fill-current" />
-                {t.play}
+                {h.play}
               </Link>
               <span className="text-xs text-white/50">{featured.meta[lang]}</span>
             </div>
           </div>
-          <div className="pointer-events-none absolute bottom-10 right-10 hidden aspect-video w-[38%] overflow-hidden rounded-2xl border border-white/15 shadow-2xl shadow-black/60 lg:block">
-            <Image src="/games/covers/loopback-play.webp" alt="" fill sizes="440px" className="object-cover" />
-          </div>
+          {featured.still && (
+            <div className="pointer-events-none absolute bottom-10 right-10 hidden aspect-video w-[38%] overflow-hidden rounded-2xl border border-white/15 shadow-2xl shadow-black/60 lg:block">
+              <Image src={featured.still} alt="" fill sizes="440px" className="object-cover" />
+            </div>
+          )}
         </article>
       </Reveal>
 
@@ -78,10 +75,10 @@ export function HomeArcade() {
                 <p className="flex-1 text-pretty leading-relaxed text-ink/65">{g.pitch[lang]}</p>
                 <Link
                   href={playHref(g)}
-                  aria-label={`${t.play}: ${g.title}`}
-                  className="mt-3 inline-flex items-center gap-2 self-start rounded-full text-sm font-semibold text-orange-500 after:absolute after:inset-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-orange-500"
+                  aria-label={`${h.play}: ${g.title}`}
+                  className="mt-3 inline-flex items-center gap-2 self-start rounded-full text-sm font-semibold text-orange-500 outline-none after:absolute after:inset-0 after:content-[''] focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-4 focus-visible:ring-offset-paper"
                 >
-                  {t.play}
+                  {h.play}
                   <ArrowRight aria-hidden className="h-4 w-4 transition-transform motion-safe:group-hover:translate-x-0.5" />
                 </Link>
               </div>
@@ -93,10 +90,10 @@ export function HomeArcade() {
       <Reveal className="mt-8">
         <Link
           href="/desktop?app=arcade"
-          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-ink/15 px-5 text-sm font-medium text-ink transition-colors hover:border-ink/40"
+          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-ink/15 px-5 text-sm font-medium text-ink outline-none transition-colors hover:border-ink/40 focus-visible:ring-2 focus-visible:ring-orange-500"
         >
           <Gamepad2 aria-hidden className="h-4 w-4" />
-          {t.open}
+          {h.open}
         </Link>
       </Reveal>
     </section>

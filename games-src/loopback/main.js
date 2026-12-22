@@ -56,16 +56,18 @@ const readAccent = () => {
   }
 }
 const accent = readAccent()
+const debug = params.has("debug")
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)")
 document.documentElement.style.setProperty("--accent", accent)
 
 const state = {
-  lang: save.lang ?? siteLang(),
+  lang: siteLang(),
   touch: matchMedia("(pointer: coarse)").matches,
   settings: { quality: "auto", volume: 0.8, music: 0.7, sens: 1, invertY: false, subs: true, ...save.settings },
   mode: "boot",
 }
 state.settings.lang = state.lang
-const persist = () => store.set({ ...save, settings: state.settings, lang: save.lang })
+const persist = () => store.set({ ...save, settings: state.settings })
 
 const ui = makeUI(state)
 const director = makeDirector(ui, state)
@@ -97,6 +99,7 @@ function autoQuality() {
   if (/swiftshader|llvmpipe|software|basic render/i.test(gpu)) return "low"
   if (state.touch) return "low"
   if (/intel|mali|adreno|powervr|apple gpu/i.test(gpu)) return "medium"
+  if (/rtx ?[2-9]0|rx ?[6-9]\d{3}|apple m\d+ (pro|max|ultra)/i.test(gpu)) return "ultra"
   return "high"
 }
 let quality = state.settings.quality === "auto" ? autoQuality() : state.settings.quality
@@ -254,7 +257,7 @@ function onEvents(ev) {
         fx.hit = 1
         fx.rewind = 0.9
         cam.st.snap = true
-        cam.st.shake = 1
+        if (!reduceMotion.matches) cam.st.shake = 1
         director.bark(`death_${e.cause}`)
         break
       case "takeLost":
@@ -394,12 +397,25 @@ function play(go) {
   go()
 }
 
+// the site switched language (utkuOS settings, another tab): follow it
+addEventListener("storage", (e) => {
+  if (e.key !== "lang" || params.get("lang")) return
+  const next = e.newValue === "tr" ? "tr" : "en"
+  if (next === state.lang) return
+  state.settings.lang = next
+  onSetting("lang")
+})
+
 function onSetting(key) {
   const s = state.settings
   if (key === "volume" || key === "music") audio.setVolume(s.volume, s.music)
   if (key === "lang") {
     state.lang = s.lang
-    save.lang = s.lang
+    try {
+      localStorage.setItem("lang", s.lang) // the site and its games share one language
+    } catch {
+      /* private mode: this visit only */
+    }
     ui.refresh()
     if (level) ui.hud.where(level.id, level.chapter)
     if (state.mode === "title") titleMenu()
@@ -496,7 +512,7 @@ async function ending(id) {
   ui.card.show(
     `<div class="line">${L(E.title)}</div>${id === "release" ? `<p class="small">${L(E.card)}</p>` : ""}
      <p class="small" style="white-space:pre-line;margin-top:28px">${ui.t("creditsBody").replace("Utku Demirtaş", "<strong>Utku Demirtaş</strong>")}</p>
-     <div class="actions"><button type="button" class="btn primary" data-a="again">${ui.t("playAgain")}</button><a class="btn" style="display:inline-grid;place-items:center;text-decoration:none" href="/desktop?app=arcade" data-a="arcade">${ui.t("backArcade")}</a></div>`,
+     <div class="actions"><button type="button" class="btn primary" data-a="again">${ui.t("playAgain")}</button><a class="btn" style="display:inline-grid;place-items:center;text-decoration:none" href="/desktop?app=arcade" data-arcade>${ui.t("backArcade")}</a></div>`,
   )
   ui.card.el.classList.toggle("soft", id === "release")
   state.mode = "ending"
@@ -507,18 +523,9 @@ async function ending(id) {
     ui.card.el.classList.remove("soft")
     showTitle()
   })
-  wireArcade(ui.card.el.querySelector("[data-a=arcade]"))
 }
 
 /* back to the arcade: tell the hosting window, or follow the link when standalone */
-function wireArcade(a) {
-  a?.addEventListener("click", (e) => {
-    if (window.parent === window) return
-    e.preventDefault()
-    window.parent.postMessage({ type: "arcade:back" }, location.origin)
-  })
-}
-wireArcade(ui.title.arcadeLink)
 document.addEventListener("click", (e) => {
   const a = e.target.closest("[data-arcade]")
   if (a && window.parent !== window) {
@@ -577,6 +584,17 @@ function rebuildPost() {
   post = makePost(renderer, view3d === "sky" ? sky.scene : scene, view3d === "sky" ? sky.camera : cam.cam, quality)
 }
 
+/* menus with a gamepad: the d-pad moves between buttons, A presses one, Start closes a sheet */
+function padMenu(inp) {
+  if (inp.padStart && ui.sheet.isOpen()) return ui.sheet.close()
+  if (!inp.nav && !inp.padA) return
+  const items = [...document.querySelectorAll(".sheet button, .sheet a.btn, #title:not(.out) .menu button, #card.on button, #card.on a.btn")].filter((b) => b.offsetParent)
+  if (!items.length) return
+  const i = items.indexOf(document.activeElement)
+  if (inp.nav) items[i < 0 ? 0 : (i + inp.nav + items.length) % items.length].focus()
+  else (items[i] ?? items[0]).click()
+}
+
 /* ---------- the loop ---------- */
 let clock = 0
 let acc = 0
@@ -614,7 +632,10 @@ function frame(now) {
     if (steps === 8) acc = 0
     if (inp.pause) pause()
     monitor(dt)
-  } else acc = 0
+  } else {
+    acc = 0
+    padMenu(inp)
+  }
 
   // draw
   if (view3d === "game" && world && room) {
@@ -749,14 +770,14 @@ async function boot() {
   await wait(250)
   ui.loading.done()
   audio.setVolume(state.settings.volume, state.settings.music)
-  const direct = params.get("room")
+  const direct = debug && params.get("room")
   if (direct && levelById(direct)) startGame(direct, { card: false })
   else showTitle()
 }
 boot()
 
-// a handle for debugging in the console
-window.__loopback = {
+// a handle for debugging in the console: ?debug (and ?debug&room=c2a to jump to a room)
+if (debug) window.__loopback = {
   state,
   get world() {
     return world

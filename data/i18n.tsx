@@ -71,6 +71,9 @@ const uiEN = {
       label: "Arcade",
       title: "Play something",
       subtitle: "Three games built for this site, from a 3D story to two puzzles about the systems I work on. They run in the browser: no install, no account.",
+      play: "Play",
+      open: "Open the Arcade in utkuOS",
+      desktop: "best on desktop",
     },
     contact: {
       label: "Contact",

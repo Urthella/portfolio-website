@@ -12,6 +12,8 @@ export interface Game {
   /** What it is made of, in one line. */
   meta: Text
   cover: string
+  /** A gameplay still shown beside the cover on the featured card. */
+  still?: string
   /** 3D and keyboard-heavy: the arcade says so on touch screens. */
   desktopFirst?: boolean
 }
@@ -28,6 +30,7 @@ export const GAMES: Game[] = [
     },
     meta: { en: "three.js · synthesized score · one 0.9 MB file", tr: "three.js · sentezlenmiş müzik · tek 0,9 MB dosya" },
     cover: "/games/covers/loopback.webp",
+    still: "/games/covers/loopback-play.webp",
     desktopFirst: true,
   },
   {

@@ -4,7 +4,7 @@ const MOVE = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 }
-const BUTTONS = { Space: "jump", KeyE: "act", KeyF: "act", KeyR: "take", KeyQ: "restart", Escape: "pause", KeyP: "pause", Enter: "confirm" }
+const BUTTONS = { Space: "jump", KeyE: "act", KeyF: "act", KeyR: "take", KeyQ: "restart", Escape: "pause", KeyP: "pause" }
 
 export function makeInput(canvas, settings) {
   const held = new Set()
@@ -129,8 +129,11 @@ export function makeInput(canvas, settings) {
       lx += dz(pad.axes[2]) * 14
       ly += dz(pad.axes[3]) * 14
       const map = { 0: "jump", 2: "act", 3: "take", 1: "take", 8: "restart", 9: "pause" }
+      const menu = { 0: "padA", 9: "padStart", 12: "up", 13: "down" } // pad-only, so Space/Esc don't press a menu twice
       pad.buttons.forEach((b, i) => {
-        if (b.pressed && !padPrev[i] && map[i]) edges.add(map[i])
+        if (!b.pressed || padPrev[i]) return
+        if (map[i]) edges.add(map[i])
+        if (menu[i]) edges.add(menu[i])
       })
       padPrev = pad.buttons.map((b) => b.pressed)
     }
@@ -156,7 +159,9 @@ export function makeInput(canvas, settings) {
       restart: edges.has("restart"),
       clear: clear || edges.has("clear"),
       pause: edges.has("pause"),
-      confirm: edges.has("confirm"),
+      nav: edges.has("up") ? -1 : edges.has("down") ? 1 : 0,
+      padA: edges.has("padA"),
+      padStart: edges.has("padStart"),
       zoom: edges.has("zoomOut") ? 1 : edges.has("zoomIn") ? -1 : 0,
       holdingQ: qDown && !qFired ? Math.min(1, (performance.now() - qDown) / 800) : 0,
     }
