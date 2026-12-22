@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next'
 
 import { SITE_URL } from '@/lib/page-meta'
 
-const ROUTES = ['', '/about', '/projects', '/writing', '/beyond', '/desktop']
+const ROUTES = ['', '/about', '/projects', '/writing', '/beyond', '/desktop', '/loopback/privacy']
 
 export default function sitemap(): MetadataRoute.Sitemap {
     return ROUTES.map((route) => ({
