@@ -82,7 +82,7 @@ export default function Hobbies() {
                 key={s.title}
                 className="flex flex-col rounded-2xl border border-white/10 bg-gradient-to-b from-orange-500/[0.06] to-white/[0.02] p-4 @md:p-5"
               >
-                <h3 className="font-semibold text-white">{s.title}</h3>
+                <h4 className="font-semibold text-white">{s.title}</h4>
                 <p className="mt-2 text-sm leading-relaxed text-white/60">{s.text}</p>
                 <ul className="mt-4 space-y-2">
                   {s.includes.map((inc) => (

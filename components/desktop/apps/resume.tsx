@@ -159,7 +159,7 @@ export default function Resume() {
                       <span className="sr-only">{t.kinds[e.kind]}</span>
                     </span>
                     <div className="flex flex-col gap-0.5 @lg:flex-row @lg:items-baseline @lg:justify-between @lg:gap-4">
-                      <h3 className="font-medium text-white/90">{e.role}</h3>
+                      <h4 className="font-medium text-white/90">{e.role}</h4>
                       <span className="shrink-0 font-mono text-xs text-white/45 @lg:order-last">{e.date}</span>
                     </div>
                     <p className="text-sm text-orange-400/90">{e.org}</p>
