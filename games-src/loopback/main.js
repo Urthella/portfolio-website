@@ -6,7 +6,7 @@ import * as audio from "./audio/audio.js"
 import { makeInput } from "./input.js"
 import { makeActors } from "./render/actors.js"
 import { makeCamera } from "./render/camera.js"
-import { grade, makePost } from "./render/post.js"
+import { fogNode, grade, makePost, setAtmosphere } from "./render/post.js"
 import { buildRoom } from "./render/room.js"
 import { makeSky } from "./render/sky.js"
 import { surfaces } from "./render/textures.js"
@@ -110,6 +110,7 @@ const pixelRatio = () => Math.min(devicePixelRatio, [0.75, 1, 1.5, 2][QUALITIES.
 
 /* ---------- scenes ---------- */
 const scene = new THREE.Scene()
+scene.fogNode = fogNode
 const cam = makeCamera(innerWidth / innerHeight)
 let sky = null
 let postGame = null
@@ -149,6 +150,16 @@ function disposeRoom() {
   room = null
 }
 
+let pmrem = null
+let probe = null
+const NEUTRAL = [0, 0, 0, 1, 1, 1, 1]
+function setGrade(g = NEUTRAL, wet = 0.35) {
+  grade.uLift.value.setRGB(g[0], g[1], g[2])
+  grade.uGain.value.setRGB(g[3], g[4], g[5])
+  grade.uSat.value = g[6]
+  grade.uWet.value = wet
+}
+
 let prev = null
 function loadLevel(id) {
   disposeRoom()
@@ -158,9 +169,16 @@ function loadLevel(id) {
   room = buildRoom(level, { quality, accent })
   scene.add(room.group)
   const th = room.theme
-  scene.fog = new THREE.FogExp2(th.fog, th.fogDensity)
+  setAtmosphere(th.fog, th.lamp, th.fogDensity)
   scene.background = new THREE.Color(th.fog)
   renderer.toneMappingExposure = th.exposure
+  setGrade(th.grade, th.wet)
+  // reflections come from the room itself: a probe in its middle, at eye height
+  const B = level.bounds
+  probe?.dispose()
+  probe = pmrem.fromScene(room.group, 0.02, 0.1, 80, { size: quality === "low" ? 64 : 128, position: new THREE.Vector3((B.x0 + B.x1) / 2, 1.6, (B.z0 + B.z1) / 2) })
+  scene.environment = probe.texture
+  scene.environmentIntensity = 2.2
   actors.setLevel(level)
   cam.st.yaw = 0
   cam.st.pitch = 0.26
@@ -659,6 +677,7 @@ function frame(now) {
     sky.update(clock, dt)
     sky.shot(skyMode, clock)
     renderer.toneMappingExposure = 1.1
+    setGrade()
   }
   fx.rewind = Math.max(0, fx.rewind - dt * 1.4)
   fx.hit = Math.max(0, fx.hit - dt * 2)
@@ -750,13 +769,13 @@ async function boot() {
     ui.loading.error(UI.noWebgl[state.lang])
     throw new Error("LOOPBACK needs WebGPU or WebGL 2")
   }
-  quality = state.settings.quality === "auto" ? autoQuality() : state.settings.quality
+  // ?quality= wins over the saved setting, so a link can pin a tier
+  quality = QUALITIES.includes(params.get("quality")) ? params.get("quality") : state.settings.quality === "auto" ? autoQuality() : state.settings.quality
   renderer.setPixelRatio(pixelRatio())
   renderer.setSize(innerWidth, innerHeight, false)
   renderer.shadowMap.enabled = quality !== "low"
-  const pmrem = new THREE.PMREMGenerator(renderer)
+  pmrem = new THREE.PMREMGenerator(renderer)
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-  pmrem.dispose()
   surfaces(quality)
   ui.loading.set(0.55)
   await wait(30)

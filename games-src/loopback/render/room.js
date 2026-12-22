@@ -1,10 +1,12 @@
 // Turns a level into a lit, dressed scene. Static boxes merge per material; mechanisms get their
 // own meshes and an update() that follows the simulation.
 import * as THREE from "three"
+import { materialColor, materialRoughness, mix, positionWorld } from "three/tsl"
 
 import { boxesGeometry, toBox } from "./boxes.js"
 import { shaftMaterial } from "./holo.js"
 import { motes } from "./particles.js"
+import { puddles } from "./post.js"
 import { screenTexture, signTexture, surfaces } from "./textures.js"
 import { THEMES } from "./themes.js"
 
@@ -12,6 +14,15 @@ const Q = { low: 0, medium: 1, high: 2, ultra: 3 }
 const UP = new THREE.Vector3(0, 1, 0)
 
 const glowMat = (color, intensity = 3) => new THREE.MeshStandardMaterial({ color: 0x000000, emissive: color, emissiveIntensity: intensity, roughness: 1 })
+/** Floor tiles with standing water: darker, mirror-smooth where the puddle mask says so. */
+function wetFloor(tex, color) {
+  const m = new THREE.MeshStandardNodeMaterial({ map: tex.map, normalMap: tex.normalMap, roughnessMap: tex.roughnessMap, color, metalness: 0.2, normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: 0.6 })
+  const wet = puddles(positionWorld.xz)
+  m.colorNode = materialColor.mul(mix(1, 0.5, wet))
+  m.roughnessNode = mix(materialRoughness, 0.04, wet)
+  m.envMapIntensity = 1
+  return m
+}
 const basic = (r, g, b, extra = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(r, g, b), ...extra })
 
 /** Is point p inside any of the boxes? */
@@ -91,7 +102,7 @@ export function buildRoom(level, { quality, accent }) {
     new THREE.MeshStandardMaterial({ map: tex.map, normalMap: tex.normalMap, roughnessMap: tex.roughnessMap, color, envMapIntensity: 0.35, ...extra })
   const mats = {
     wall: std(S.panels, th.wall, { metalness: 0.15 }),
-    floor: std(S.tiles, th.floor, { metalness: 0.2, normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: 0.6 }),
+    floor: wetFloor(S.tiles, th.floor),
     ceil: std(S.ceiling, th.ceil),
     metal: std(S.brushed, th.metal, { metalness: 0.65 }),
     rail: std(S.brushed, 0xb8c0c8, { metalness: 0.85 }),

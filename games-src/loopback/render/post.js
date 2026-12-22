@@ -2,11 +2,11 @@
 // then a grade (tape-rewind tear, chromatic fringe, hit flash, per-room colour, vignette, grain).
 import * as THREE from "three"
 import {
-  cameraProjectionMatrixInverse,
-  cameraWorldMatrix,
   convertToTexture,
+  densityFogFactor,
   dot,
   emissive,
+  exponentialHeightFogFactor,
   float,
   floor,
   Fn,
@@ -55,16 +55,30 @@ export const grade = {
   uBloom: uniform(0.55),
 }
 
+/** Distance haze plus a lit mist that pools below knee height. One node for every room; setAtmosphere() retunes it. */
+const fogU = { color: uniform(new THREE.Color()), mist: uniform(new THREE.Color()), density: uniform(0.04) }
+export const fogNode = Fn(() => {
+  const haze = mix(output.rgb, fogU.color, densityFogFactor(fogU.density))
+  return vec4(mix(haze, fogU.mist, exponentialHeightFogFactor(fogU.density.mul(2.2), 0.7).mul(0.55)), output.a)
+})()
+export function setAtmosphere(fog, lamp, density) {
+  fogU.color.value.set(fog)
+  fogU.mist.value.set(fog).lerp(new THREE.Color(lamp), 0.12)
+  fogU.density.value = density
+}
+
 const hash = (p) => fract(sin(dot(p, vec2(12.9898, 78.233))).mul(43758.5453))
 
+/** Where water stands on a floor, 0..1, from world xz. The floor material and the reflections share it. */
+export const puddles = (xz) => smoothstep(0.18, 0.32, mx_noise_float(xz.mul(0.42)).add(mx_noise_float(xz.mul(1.7)).mul(0.25)))
+
 /** Floors (normals facing up) take reflections; puddles, found by world-space noise, take them fully. */
-const wetness = (depth, normalView) => {
-  const nW = cameraWorldMatrix.mul(vec4(normalView, 0)).xyz
+const wetness = (depth, normalView, cam) => {
+  const nW = cam.world.mul(vec4(normalView, 0)).xyz
   const floorK = smoothstep(0.82, 0.96, nW.y)
-  const pv = getViewPosition(screenUV, depth.sample(screenUV).r, cameraProjectionMatrixInverse)
-  const pw = cameraWorldMatrix.mul(vec4(pv, 1)).xyz
-  const puddle = smoothstep(0.18, 0.32, mx_noise_float(pw.xz.mul(0.42)).add(mx_noise_float(pw.xz.mul(1.7)).mul(0.25)))
-  return floorK.mul(mix(grade.uWet.mul(0.35), float(1), puddle))
+  const pv = getViewPosition(screenUV, depth.sample(screenUV).r, cam.projInv)
+  const pw = cam.world.mul(vec4(pv, 1)).xyz
+  return floorK.mul(mix(grade.uWet.mul(0.35), float(1), puddles(pw.xz)))
 }
 
 /**
@@ -86,8 +100,13 @@ export function makePost(renderer, scene, camera, quality, { reflect = true, occ
   const vel = scenePass.getTextureNode("velocity")
 
   let hdr = color
+  // ?view=ao|ssr|wet|glow (with ?debug) shows one buffer instead of the frame
+  const view = new URLSearchParams(location.search).get("view")
+  let debugView = view === "glow" ? glow : null
   const needNormals = q >= 2 && (occlude || (reflect && q >= 3))
-  const normal = needNormals ? sample((uv) => getNormalFromDepth(uv, depth.value, cameraProjectionMatrixInverse)) : null
+  // camera nodes in a post pass mean the fullscreen quad's camera; these follow the scene's
+  const cam = { projInv: uniform(camera.projectionMatrixInverse), world: uniform(camera.matrixWorld) }
+  const normal = needNormals ? sample((uv) => getNormalFromDepth(uv, depth.value, cam.projInv)) : null
   if (q >= 2 && occlude) {
     const aoPass = ao(depth, null, camera)
     aoPass.resolutionScale = 0.5
@@ -98,16 +117,20 @@ export function makePost(renderer, scene, camera, quality, { reflect = true, occ
     const k = aoPass.getTextureNode().sample(screenUV).r
     // darken what is lit, leave what glows
     hdr = color.sub(glow).mul(k).add(glow)
+    if (view === "ao") debugView = vec3(k)
   }
   if (q >= 3 && reflect) {
     const ssrPass = ssr(color, depth, normal, { camera, reflectNonMetals: true })
     ssrPass.resolutionScale = 0.5
-    ssrPass.maxDistance.value = 9
-    ssrPass.thickness.value = 0.15
+    ssrPass.maxDistance.value = 24
+    ssrPass.thickness.value = 0.3
     ssrPass.quality.value = 0.5
     disposables.push(ssrPass)
     const r = ssrPass.getTextureNode().sample(screenUV)
-    hdr = hdr.add(r.rgb.mul(r.a).mul(wetness(depth, normal.sample(screenUV).xyz)))
+    const wet = wetness(depth, normal.sample(screenUV).xyz, cam)
+    hdr = hdr.add(r.rgb.mul(wet))
+    if (view === "ssr") debugView = r.rgb
+    if (view === "wet") debugView = vec3(wet)
   }
   if (q >= 2) {
     const t = traa(hdr, depth, vel, camera)
@@ -149,7 +172,7 @@ export function makePost(renderer, scene, camera, quality, { reflect = true, occ
     return vec4(col.mul(float(1).sub(U.uFade)), 1)
   })()
   if (q === 1) out = fxaa(out)
-  pipeline.outputNode = out
+  pipeline.outputNode = debugView ? vec4(debugView.rgb, 1) : out
 
   return {
     render: () => pipeline.render(),
