@@ -11,5 +11,10 @@ export const metadata: Metadata = pageMeta(
 )
 
 export default function DesktopPage() {
-  return <Desktop />
+  return (
+    <>
+      <h1 className="sr-only">utkuOS · Utku Demirtaş</h1>
+      <Desktop />
+    </>
+  )
 }
