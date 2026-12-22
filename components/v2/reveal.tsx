@@ -14,11 +14,7 @@ interface RevealProps {
   amount?: number
 }
 
-/**
- * Scroll-triggered reveal. Reduced motion is handled by SiteShell's
- * MotionConfig: the slide is dropped and only the fade runs. Swapping in a
- * plain div here left the server's inline opacity:0 in place after hydration.
- */
+// Scroll-triggered reveal. Always a motion div: a plain-div swap keeps the server's opacity:0; SiteShell's MotionConfig handles reduced motion.
 export function Reveal({
   children,
   variants = fadeUp,

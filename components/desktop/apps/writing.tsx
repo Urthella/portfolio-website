@@ -102,7 +102,7 @@ export default function Writing() {
           {list.map((a) => (
             <li key={a.title}>
               <a
-                // localized articles carry no link; the EN list has them in the same order
+                // the content bundles drop href; data/content's list has it, in the same order
                 href={articlesEN[c.articles.indexOf(a)]?.href ?? MEDIUM}
                 target="_blank"
                 rel="noopener noreferrer"
