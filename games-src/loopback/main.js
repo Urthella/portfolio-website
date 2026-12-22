@@ -1,0 +1,789 @@
+// LOOPBACK: boot, the state machine, the fixed-step loop and the glue between sim, render, sound and UI.
+import * as THREE from "three"
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js"
+
+import * as audio from "./audio/audio.js"
+import { makeInput } from "./input.js"
+import { makeActors } from "./render/actors.js"
+import { makeCamera } from "./render/camera.js"
+import { makePost } from "./render/post.js"
+import { buildRoom } from "./render/room.js"
+import { makeSky } from "./render/sky.js"
+import { surfaces } from "./render/textures.js"
+import { LEVELS, levelById } from "./sim/levels.js"
+import { createWorld, echoFrame, stepWorld, TICK } from "./sim/world.js"
+import { makeDirector } from "./story/director.js"
+import { ENDINGS, LOGS, UI } from "./story/text.js"
+import { makeUI } from "./ui/ui.js"
+
+const SAVE_KEY = "games:loopback"
+const QUALITIES = ["low", "medium", "high", "ultra"]
+const params = new URLSearchParams(location.search)
+
+/* ---------- save, language, accent ---------- */
+const store = {
+  get() {
+    try {
+      return JSON.parse(localStorage.getItem(SAVE_KEY)) ?? {}
+    } catch {
+      return {}
+    }
+  },
+  set(v) {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(v))
+    } catch {
+      /* private mode: progress lives for this visit only */
+    }
+  },
+}
+const save = { room: null, unlocked: 0, endings: {}, ...store.get() }
+const siteLang = () => {
+  const q = params.get("lang")
+  if (q === "tr" || q === "en") return q
+  try {
+    return localStorage.getItem("lang") === "tr" ? "tr" : "en"
+  } catch {
+    return "en"
+  }
+}
+const readAccent = () => {
+  try {
+    const a = localStorage.getItem("accent-base")
+    return a && /^#[0-9a-f]{6}$/i.test(a) ? a : "#ff5a1f"
+  } catch {
+    return "#ff5a1f"
+  }
+}
+const accent = readAccent()
+const debug = params.has("debug")
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)")
+document.documentElement.style.setProperty("--accent", accent)
+
+const state = {
+  lang: siteLang(),
+  touch: matchMedia("(pointer: coarse)").matches,
+  settings: { quality: "auto", volume: 0.8, music: 0.7, sens: 1, invertY: false, subs: true, ...save.settings },
+  mode: "boot",
+}
+state.settings.lang = state.lang
+const persist = () => store.set({ ...save, settings: state.settings })
+
+const ui = makeUI(state)
+const director = makeDirector(ui, state)
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+
+/* ---------- renderer ---------- */
+const canvas = document.createElement("canvas")
+canvas.id = "view"
+canvas.tabIndex = 0
+document.body.prepend(canvas)
+let renderer
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" })
+  if (!renderer.capabilities.isWebGL2) throw new Error("webgl2")
+} catch {
+  ui.loading.error(UI.noWebgl[state.lang])
+  throw new Error("LOOPBACK needs WebGL 2")
+}
+renderer.toneMapping = THREE.ACESFilmicToneMapping
+renderer.outputColorSpace = THREE.SRGBColorSpace
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = THREE.PCFShadowMap
+
+function autoQuality() {
+  if (params.get("quality") && QUALITIES.includes(params.get("quality"))) return params.get("quality")
+  const gl = renderer.getContext()
+  const dbg = gl.getExtension("WEBGL_debug_renderer_info")
+  const gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : ""
+  if (/swiftshader|llvmpipe|software|basic render/i.test(gpu)) return "low"
+  if (state.touch) return "low"
+  if (/intel|mali|adreno|powervr|apple gpu/i.test(gpu)) return "medium"
+  if (/rtx ?[2-9]0|rx ?[6-9]\d{3}|apple m\d+ (pro|max|ultra)/i.test(gpu)) return "ultra"
+  return "high"
+}
+let quality = state.settings.quality === "auto" ? autoQuality() : state.settings.quality
+const pixelRatio = () => Math.min(devicePixelRatio, [0.75, 1, 1.5, 2][QUALITIES.indexOf(quality)]) * (quality === "low" ? 0.85 : 1)
+renderer.setPixelRatio(pixelRatio())
+renderer.setSize(innerWidth, innerHeight, false)
+renderer.shadowMap.enabled = quality !== "low"
+
+const pmrem = new THREE.PMREMGenerator(renderer)
+const envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+
+/* ---------- scenes ---------- */
+const scene = new THREE.Scene()
+scene.environment = envMap
+const cam = makeCamera(innerWidth / innerHeight)
+let sky = null
+let post = null
+let actors = null
+let room = null
+let level = null
+let world = null
+let hums = []
+
+const input = makeInput(canvas, {
+  get sensitivity() {
+    return state.settings.sens * 0.0024
+  },
+  get invertY() {
+    return state.settings.invertY
+  },
+  onStick: (o, v) => ui.touch.stick(o, v),
+})
+
+/* ---------- levels ---------- */
+function disposeRoom() {
+  if (!room) return
+  const shared = new Set()
+  for (const s of Object.values(surfaces(quality))) for (const t of Object.values(s)) shared.add(t)
+  room.group.traverse((o) => {
+    o.geometry?.dispose()
+    const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : []
+    for (const m of mats) {
+      for (const k of ["map", "emissiveMap"]) if (m[k] && !shared.has(m[k])) m[k].dispose()
+      m.dispose()
+    }
+  })
+  scene.remove(room.group)
+  for (const h of hums) h.stop()
+  hums = []
+  room = null
+}
+
+let prev = null
+function loadLevel(id) {
+  disposeRoom()
+  director.reset()
+  level = levelById(id)
+  world = createWorld(level)
+  room = buildRoom(level, { quality, accent })
+  scene.add(room.group)
+  const th = room.theme
+  scene.fog = new THREE.FogExp2(th.fog, th.fogDensity)
+  scene.background = new THREE.Color(th.fog)
+  renderer.toneMappingExposure = th.exposure
+  actors.setLevel(level)
+  cam.st.yaw = 0
+  cam.st.pitch = 0.26
+  cam.st.snap = true
+  ui.hud.where(level.id, level.chapter)
+  audio.playScore(level.chapter)
+  const groups = [...new Set(level.lasers.map((l) => l.group))]
+  hums = [
+    ...groups.map((g) => {
+      const h = audio.hum({ freq: 110, type: "sawtooth", filter: 900, vol: 0.05, wobble: 6 })
+      h.group = g
+      return h
+    }),
+    ...level.drones.map((d) => {
+      const h = audio.hum({ freq: 62, type: "triangle", filter: 500, vol: 0.12, wobble: 0.8 })
+      h.drone = d.id
+      return h
+    }),
+  ]
+  if (level.port) {
+    const h = audio.hum({ freq: 220, type: "sine", filter: 1200, vol: 0.03, wobble: 0.3 })
+    h.port = true
+    hums.push(h)
+  }
+  save.room = id
+  save.unlocked = Math.max(save.unlocked, level.chapter)
+  persist()
+  prev = snapshot()
+  doorWas = level.doors.map(() => 0)
+}
+
+/* ---------- interpolation ---------- */
+const bodyView = (b) => ({ p: [...b.p], yaw: b.yaw, speed: Math.hypot(b.v[0], b.v[2]), grounded: b.grounded, vy: b.v[1] })
+function snapshot() {
+  return {
+    player: bodyView(world.player),
+    proj: world.proj ? bodyView(world.proj) : null,
+    loopT: world.loopT,
+  }
+}
+const lerpAngle = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
+const mix = (a, b, k) => ({ ...b, p: a.p.map((x, i) => x + (b.p[i] - x) * k), yaw: lerpAngle(a.yaw, b.yaw, k) })
+
+function view(alpha) {
+  const cur = snapshot()
+  const player = prev && Math.hypot(...cur.player.p.map((x, i) => x - prev.player.p[i])) < 1 ? mix(prev.player, cur.player, alpha) : cur.player
+  const proj = cur.proj && prev?.proj ? mix(prev.proj, cur.proj, alpha) : cur.proj
+  const echoes = world.echoes.map((e, i) => {
+    const f = echoFrame(world, i)
+    if (!f) return null
+    const g = e.frames[Math.max(0, Math.min(world.loopT - 1, e.frames.length - 1))]
+    const k = world.loopT > 0 ? alpha : 1
+    const scanned = world.drones.some((d) => d.state === "scan" && d.target === i)
+    return { p: [g[0] + (f[0] - g[0]) * k, g[1] + (f[1] - g[1]) * k, g[2] + (f[2] - g[2]) * k], yaw: lerpAngle(g[3], f[3], k), speed: f[4], grounded: !!f[5], scanned }
+  })
+  return { player, proj, echoes }
+}
+
+/* ---------- events ---------- */
+const fx = { rewind: 0, hit: 0 }
+let firstTake = false
+let firstEcho = false
+function onEvents(ev) {
+  for (const e of ev) {
+    switch (e.type) {
+      case "takeStart":
+        audio.sfx.takeStart()
+        fx.rewind = Math.max(fx.rewind, 0.35)
+        if (level.id === "p2" && !firstTake) {
+          firstTake = true
+          director.play("first_take")
+        }
+        break
+      case "takeEnd":
+        audio.sfx.takeEnd()
+        fx.rewind = 0.7
+        cam.st.snap = true
+        if (level.id === "p2" && !firstEcho) {
+          firstEcho = true
+          director.play("first_echo")
+        }
+        break
+      case "restart":
+      case "clear":
+        audio.sfx.rewind()
+        fx.rewind = 0.6
+        cam.st.snap = true
+        break
+      case "death":
+        audio.sfx.death(e.cause)
+        fx.hit = 1
+        fx.rewind = 0.9
+        cam.st.snap = true
+        if (!reduceMotion.matches) cam.st.shake = 1
+        director.bark(`death_${e.cause}`)
+        break
+      case "takeLost":
+        if (e.cause === "drone" || e.cause === "fall") {
+          audio.sfx.rewind(true)
+          fx.rewind = 0.8
+          cam.st.snap = true
+          director.bark(`takeLost_${e.cause}`)
+        }
+        break
+      case "paradox":
+        audio.sfx.paradox()
+        actors.paradox(e.echo)
+        director.bark("paradox")
+        break
+      case "derez":
+        audio.sfx.derez()
+        if (typeof e.echo === "number") actors.paradox(e.echo)
+        director.bark("derez")
+        break
+      case "droneScan":
+        audio.sfx.scan()
+        break
+      case "droneAlert":
+        audio.sfx.alert()
+        break
+      case "plate":
+        audio.sfx.plate(e.down)
+        break
+      case "jump":
+        audio.sfx.jump()
+        break
+      case "say":
+        director.play(e.key)
+        break
+      case "log":
+        openLog(e.key)
+        break
+      case "exit":
+        exitRoom(e.id)
+        break
+      case "noPort":
+      case "notAtPort":
+      case "overwrite":
+        audio.sfx.noPort()
+        director.bark(e.type)
+        break
+    }
+  }
+}
+director.onLine((key) => actors?.summon(key))
+
+/* ---------- flow ---------- */
+const read = new Set(save.read ?? [])
+let ignoreActUntil = 0
+function openLog(key) {
+  audio.sfx.log()
+  state.mode = "log"
+  input.unlock()
+  ui.sheet.log(LOGS[key], () => {
+    ignoreActUntil = clock + 0.25
+    state.mode = "playing"
+    if (!state.touch) input.lock()
+  })
+  read.add(key)
+  save.read = [...read]
+  persist()
+}
+
+async function exitRoom(id) {
+  state.mode = "transition"
+  audio.sfx.exit()
+  if (level.id === "fin") return ending(id)
+  ui.fade(true)
+  await wait(750)
+  const next = LEVELS[LEVELS.indexOf(level) + 1]
+  const newChapter = next.chapter !== level.chapter
+  loadLevel(next.id)
+  if (newChapter) await ui.card.chapter(next.chapter)
+  ui.fade(false)
+  state.mode = "playing"
+}
+
+async function startGame(id, { card = true } = {}) {
+  audio.initAudio()
+  ui.title.hide()
+  ui.sheet.close()
+  ui.fade(true)
+  await wait(500)
+  sky?.reset()
+  view3d = "game"
+  firstTake = firstEcho = false
+  loadLevel(id)
+  if (card) await ui.card.chapter(level.chapter)
+  ui.fade(false)
+  ui.hud.show(true)
+  if (state.touch) ui.touch.enable()
+  else input.lock()
+  state.mode = "playing"
+}
+
+function showTitle() {
+  state.mode = "title"
+  view3d = "sky"
+  skyMode = "title"
+  sky.reset()
+  ui.fade(false)
+  disposeRoom()
+  director.reset()
+  ui.hud.show(false)
+  ui.touch.el.classList.add("hidden")
+  input.unlock()
+  ui.title.show()
+  audio.playScore(5)
+  titleMenu()
+}
+
+function titleMenu() {
+  const L = (o) => o[state.lang]
+  const items = []
+  const resumeRoom = save.room && levelById(save.room)
+  if (resumeRoom && save.room !== "p1") items.push({ label: ui.t("continue"), sub: L(UI.roomNames[save.room]), run: () => play(() => startGame(save.room)) })
+  items.push({ label: ui.t("newGame"), run: () => play(() => startGame("p1")) })
+  items.push({ label: ui.t("chapters"), run: () => ui.sheet.chapters(save.unlocked, (id) => play(() => startGame(id))) })
+  items.push({ label: ui.t("settings"), run: () => ui.sheet.settings(onSetting, titleMenu) })
+  items.push({ label: ui.t("credits"), run: () => ui.sheet.credits() })
+  ui.title.menu(items)
+}
+
+let mobileOk = false
+function play(go) {
+  if (state.touch && !mobileOk) {
+    mobileOk = true
+    ui.sheet.mobile(go)
+    return
+  }
+  go()
+}
+
+// the site switched language (utkuOS settings, another tab): follow it
+addEventListener("storage", (e) => {
+  if (e.key !== "lang" || params.get("lang")) return
+  const next = e.newValue === "tr" ? "tr" : "en"
+  if (next === state.lang) return
+  state.settings.lang = next
+  onSetting("lang")
+})
+
+function onSetting(key) {
+  const s = state.settings
+  if (key === "volume" || key === "music") audio.setVolume(s.volume, s.music)
+  if (key === "lang") {
+    state.lang = s.lang
+    try {
+      localStorage.setItem("lang", s.lang) // the site and its games share one language
+    } catch {
+      /* private mode: this visit only */
+    }
+    ui.refresh()
+    if (level) ui.hud.where(level.id, level.chapter)
+    if (state.mode === "title") titleMenu()
+  }
+  if (key === "quality") setQuality(s.quality === "auto" ? autoQuality() : s.quality)
+  persist()
+}
+
+function setQuality(q) {
+  if (q === quality) return
+  const id = level?.id
+  disposeRoom()
+  quality = q
+  renderer.setPixelRatio(pixelRatio())
+  renderer.shadowMap.enabled = q !== "low"
+  rebuildPost()
+  if (id && state.mode !== "title") {
+    // keep the loop: rebuild the room around the running world
+    const w = world
+    loadLevel(id)
+    world = w
+    prev = snapshot()
+  }
+}
+
+let pausedAt = 0
+function pause() {
+  if (state.mode !== "playing") return
+  pausedAt = performance.now()
+  state.mode = "paused"
+  input.unlock()
+  ui.sheet.pause({
+    resume: () => {
+      state.mode = "playing"
+      if (!state.touch) input.lock()
+    },
+    restart: () => {
+      firstTake = firstEcho = false
+      loadLevel(level.id)
+      state.mode = "playing"
+      if (!state.touch) input.lock()
+    },
+    settings: () =>
+      ui.sheet.settings(onSetting, () => {
+        state.mode = "paused"
+        pause.again()
+      }),
+    quit: () => showTitle(),
+  })
+}
+pause.again = () => {
+  state.mode = "playing"
+  pause()
+}
+
+async function ending(id) {
+  const E = ENDINGS[id]
+  save.endings[id] = true
+  save.room = "fin"
+  persist()
+  ui.fade(true)
+  await wait(900)
+  ui.hud.show(false)
+  input.unlock()
+  director.reset()
+  disposeRoom()
+  audio.stopScore()
+  if (id === "release") {
+    view3d = "sky"
+    skyMode = "release"
+    sky.release(clock)
+    audio.swell()
+    ui.fade(false)
+  }
+  for (const [who, en, tr] of E.lines) {
+    audio.sfx.speak(who)
+    const text = state.lang === "tr" ? tr : en
+    ui.subtitle(who, text, 3600)
+    await wait(4200)
+  }
+  ui.clearSub()
+  if (id === "stay") {
+    ui.card.show(`<div class="line">${E.card[state.lang]}</div>`)
+    await wait(3200)
+    ui.card.hide()
+    await wait(900)
+    const [who, en, tr] = E.after
+    audio.sfx.speak(who)
+    ui.subtitle(who, state.lang === "tr" ? tr : en, 3000)
+    await wait(3600)
+    ui.clearSub()
+  } else await wait(2500)
+  const L = (o) => o[state.lang]
+  ui.card.show(
+    `<div class="line">${L(E.title)}</div>${id === "release" ? `<p class="small">${L(E.card)}</p>` : ""}
+     <p class="small" style="white-space:pre-line;margin-top:28px">${ui.t("creditsBody").replace("Utku Demirtaş", "<strong>Utku Demirtaş</strong>")}</p>
+     <div class="actions"><button type="button" class="btn primary" data-a="again">${ui.t("playAgain")}</button><a class="btn" style="display:inline-grid;place-items:center;text-decoration:none" href="/desktop?app=arcade" data-arcade>${ui.t("backArcade")}</a></div>`,
+  )
+  ui.card.el.classList.toggle("soft", id === "release")
+  state.mode = "ending"
+  const again = ui.card.el.querySelector("[data-a=again]")
+  again.focus({ preventScroll: true })
+  again.addEventListener("click", () => {
+    ui.card.hide()
+    ui.card.el.classList.remove("soft")
+    showTitle()
+  })
+}
+
+/* back to the arcade: tell the hosting window, or follow the link when standalone */
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-arcade]")
+  if (a && window.parent !== window) {
+    e.preventDefault()
+    window.parent.postMessage({ type: "arcade:back" }, location.origin)
+  }
+})
+
+/* ---------- input glue ---------- */
+document.addEventListener("pointerlockchange", () => {
+  if (document.pointerLockElement !== canvas && state.mode === "playing" && !state.touch) pause()
+})
+canvas.addEventListener("click", () => {
+  if (state.mode === "playing" && !state.touch) input.lock()
+})
+for (const b of ui.touch.el.querySelectorAll("[data-b]")) {
+  let t0 = 0
+  b.addEventListener("pointerdown", (e) => {
+    e.preventDefault()
+    t0 = performance.now()
+    if (b.dataset.b !== "restart") input.press(b.dataset.b)
+  })
+  if (b.dataset.b === "restart") b.addEventListener("pointerup", () => input.press(performance.now() - t0 > 800 ? "clear" : "restart"))
+}
+ui.touch.el.querySelector(".pause").addEventListener("click", () => pause())
+const unlockAudio = async () => {
+  await audio.initAudio()
+  if (state.mode === "title") audio.playScore(5)
+}
+addEventListener("pointerdown", unlockAudio, { once: true })
+addEventListener("keydown", unlockAudio, { once: true })
+addEventListener("keydown", (e) => {
+  // the Escape that ends pointer lock already paused; don't let it close the pause sheet at once
+  if (e.code === "Escape" && ui.sheet.isOpen() && performance.now() - pausedAt > 300) ui.sheet.close()
+  if (state.mode === "log" && (e.code === "KeyE" || e.code === "KeyF")) ui.sheet.close()
+})
+addEventListener("resize", () => {
+  renderer.setSize(innerWidth, innerHeight, false)
+  post?.resize(innerWidth, innerHeight)
+  cam.cam.aspect = innerWidth / innerHeight
+  cam.cam.updateProjectionMatrix()
+  if (sky) {
+    sky.camera.aspect = innerWidth / innerHeight
+    sky.camera.updateProjectionMatrix()
+  }
+})
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && state.mode === "playing") pause()
+})
+
+/* ---------- render setup ---------- */
+let view3d = "sky"
+let skyMode = "title"
+function rebuildPost() {
+  post?.composer.dispose()
+  post = makePost(renderer, view3d === "sky" ? sky.scene : scene, view3d === "sky" ? sky.camera : cam.cam, quality)
+}
+
+/* menus with a gamepad: the d-pad moves between buttons, A presses one, Start closes a sheet */
+function padMenu(inp) {
+  if (inp.padStart && ui.sheet.isOpen()) return ui.sheet.close()
+  if (!inp.nav && !inp.padA) return
+  const items = [...document.querySelectorAll(".sheet button, .sheet a.btn, #title:not(.out) .menu button, #card.on button, #card.on a.btn")].filter((b) => b.offsetParent)
+  if (!items.length) return
+  const i = items.indexOf(document.activeElement)
+  if (inp.nav) items[i < 0 ? 0 : (i + inp.nav + items.length) % items.length].focus()
+  else (items[i] ?? items[0]).click()
+}
+
+/* ---------- the loop ---------- */
+let clock = 0
+let acc = 0
+let last = performance.now()
+let doorWas = []
+const pending = {}
+let stepDist = 0
+let wasGrounded = true
+const fps = { t: 0, n: 0, low: 0 }
+
+function frame(now) {
+  requestAnimationFrame(frame)
+  const dt = Math.min(0.1, Math.max(0, (now - last) / 1000))
+  last = now
+  clock += dt
+  const inp = input.frame()
+
+  if (state.mode === "playing") {
+    cam.st.yaw -= inp.lookX
+    cam.st.pitch = Math.max(-0.3, Math.min(1.15, cam.st.pitch + inp.lookY))
+    if (inp.zoom) cam.st.dist = Math.max(2.4, Math.min(7, cam.st.dist + inp.zoom * 0.5))
+    if (clock < ignoreActUntil) inp.act = false
+    for (const k of ["jump", "act", "take", "restart", "clear"]) if (inp[k]) pending[k] = true
+    const [x, z] = cam.toWorld(inp.mx, inp.my)
+    acc += dt
+    let steps = 0
+    while (acc >= TICK && steps < 8 && state.mode === "playing") {
+      prev = snapshot()
+      const ev = stepWorld(world, { x, z, ...pending })
+      for (const k in pending) delete pending[k]
+      acc -= TICK
+      steps++
+      onEvents(ev)
+    }
+    if (steps === 8) acc = 0
+    if (inp.pause) pause()
+    monitor(dt)
+  } else {
+    acc = 0
+    padMenu(inp)
+  }
+
+  // draw
+  if (view3d === "game" && world && room) {
+    const v = view(state.mode === "playing" ? acc / TICK : 1)
+    actors.update(v, dt, clock)
+    room.update(liveView(), dt, clock)
+    const focus = v.proj ?? v.player
+    const boxes = [...world.statics, ...world.doors.map((d) => d.box), ...world.lifts.map((l) => l.box)]
+    cam.update(focus.p, dt, boxes)
+    actors.player.root.visible = v.proj || cam.st.cur > 0.75
+    sounds(v, dt)
+    ui.hud.update({
+      max: world.maxEchoes,
+      echoes: world.echoes.map((e) => e.alive),
+      recording: world.mode === "recording",
+      loopT: world.loopT * TICK,
+      takeK: world.take ? (world.take.length - 1) / world.takeTicks : 0,
+      takeLeft: world.take ? (world.takeTicks - world.take.length + 1) * TICK : 0,
+      holdQ: inp.holdingQ,
+      prompt: state.mode === "playing" ? world.prompt : null,
+    })
+    if (post.composer.passes[0].scene !== scene) {
+      post.setScene(scene)
+      post.setCamera(cam.cam)
+    }
+  } else if (sky) {
+    sky.update(clock, dt)
+    sky.shot(skyMode, clock)
+    if (post.composer.passes[0].scene !== sky.scene) {
+      post.setScene(sky.scene)
+      post.setCamera(sky.camera)
+      renderer.toneMappingExposure = 1.1
+    }
+  }
+  fx.rewind = Math.max(0, fx.rewind - dt * 1.4)
+  fx.hit = Math.max(0, fx.hit - dt * 2)
+  post.grade.uTime.value = clock
+  post.grade.uRewind.value = fx.rewind
+  post.grade.uHit.value = fx.hit
+  post.composer.render(dt)
+}
+
+function liveView() {
+  return {
+    plates: world.plates.map((p) => p.down),
+    doors: world.doors.map((d) => d.o),
+    lifts: world.lifts.map((l) => l.u),
+    lasers: world.lasers.map((l) => ({ on: l.on, end: l.end })),
+    drones: world.drones.map((d) => ({
+      pos: d.pos,
+      yaw: d.yaw,
+      state: d.state,
+      target: d.target === null ? null : d.target === "you" ? world.player.p : d.target === "proj" ? world.proj?.p : echoFrame(world, d.target),
+    })),
+    port: world.mode === "recording" ? "recording" : world.prompt?.kind === "port" ? "ready" : "idle",
+    read,
+  }
+}
+
+const tmpFwd = new THREE.Vector3()
+function sounds(v, dt) {
+  // footsteps of whoever you control
+  const b = v.proj ?? v.player
+  if (b.grounded && b.speed > 0.8) {
+    stepDist += b.speed * dt
+    if (stepDist > 0.72) {
+      stepDist = 0
+      audio.sfx.step(level.theme === "hydro" || level.id === "c3b" ? 1 : 0)
+    }
+  }
+  if (b.grounded && !wasGrounded) audio.sfx.land()
+  wasGrounded = b.grounded
+  // doors
+  world.doors.forEach((d, i) => {
+    const moving = Math.abs(d.o - doorWas[i]) > 1e-4
+    if (moving && !d.wasMoving) audio.sfx.door()
+    d.wasMoving = moving
+    doorWas[i] = d.o
+  })
+  // positional hums
+  cam.cam.getWorldDirection(tmpFwd)
+  audio.setListener(cam.cam.position, tmpFwd)
+  let tense = world.mode === "recording" ? 0.35 : 0
+  for (const h of hums) {
+    if (h.group) {
+      const beams = world.lasers.filter((l) => l.group === h.group)
+      const on = beams.some((l) => l.on)
+      const a = beams[0].from
+      const c = beams[0].to
+      h.set((a[0] + c[0]) / 2, 1, (a[2] + c[2]) / 2, on ? 1 : 0)
+    } else if (h.drone) {
+      const d = world.drones.find((x) => x.id === h.drone)
+      h.set(d.pos[0], d.pos[1], d.pos[2], 1)
+      h.pitch(d.state === "alert" ? 1.6 : d.state === "scan" ? 1.25 : 1)
+      if (d.state !== "patrol") tense = Math.max(tense, d.state === "alert" ? 1 : 0.7)
+    } else if (h.port) h.set(world.port[0], 0.5, world.port[2], world.mode === "recording" ? 2.5 : 1)
+  }
+  audio.setTension(tense)
+}
+
+/** Auto quality: if frames stay slow, step down one tier. */
+function monitor(dt) {
+  if (state.settings.quality !== "auto" || quality === "low" || params.get("quality")) return
+  fps.t += dt
+  fps.n++
+  if (fps.t < 3) return
+  const avg = fps.n / fps.t
+  fps.t = fps.n = 0
+  fps.low = avg < 42 ? fps.low + 1 : 0
+  if (fps.low >= 2) {
+    fps.low = 0
+    setQuality(QUALITIES[QUALITIES.indexOf(quality) - 1])
+  }
+}
+
+/* ---------- boot ---------- */
+async function boot() {
+  ui.loading.set(0.1)
+  await wait(30)
+  surfaces(quality)
+  ui.loading.set(0.55)
+  await wait(30)
+  actors = makeActors(scene, quality)
+  actors.setAccent(accent)
+  sky = makeSky(renderer, quality)
+  ui.loading.set(0.8)
+  await wait(30)
+  rebuildPost()
+  // compile shaders for the first room so the first frame does not stall
+  ui.loading.set(1)
+  requestAnimationFrame(frame)
+  await wait(250)
+  ui.loading.done()
+  audio.setVolume(state.settings.volume, state.settings.music)
+  const direct = debug && params.get("room")
+  if (direct && levelById(direct)) startGame(direct, { card: false })
+  else showTitle()
+}
+boot()
+
+// a handle for debugging in the console: ?debug (and ?debug&room=c2a to jump to a room)
+if (debug) window.__loopback = {
+  state,
+  get world() {
+    return world
+  },
+  start: (id) => startGame(id, { card: false }),
+  scene,
+  renderer,
+  cam,
+}

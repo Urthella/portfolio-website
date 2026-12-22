@@ -1,0 +1,496 @@
+/* Shared look for the utkuOS games: the desktop's window ink, the site's accent. */
+
+@font-face {
+  font-family: "Geist";
+  src: url("fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --accent: #ff5a1f; /* kit.js swaps in the accent picked in utkuOS Settings */
+  --accent-ink: #0c0c10;
+  --accent-soft: color-mix(in oklab, var(--accent) 16%, transparent);
+  --accent-line: color-mix(in oklab, var(--accent) 55%, transparent);
+  --bg: #0c0c10;
+  --panel: #131317;
+  --panel-2: #1b1b21;
+  --line: rgb(255 255 255 / 0.08);
+  --line-2: rgb(255 255 255 / 0.15);
+  --ink: rgb(255 255 255 / 0.92);
+  --ink-2: rgb(255 255 255 / 0.66);
+  --ink-3: rgb(255 255 255 / 0.46);
+  --good: #4ade80;
+  --bad: #f87171;
+  --warn: #fbbf24;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-io: cubic-bezier(0.65, 0, 0.35, 1);
+  --sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, "Cascadia Mono", monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.45 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--accent) 45%, transparent);
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1,
+h2 {
+  text-wrap: balance;
+  letter-spacing: -0.02em;
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 3px;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.muted {
+  color: var(--ink-2);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- buttons ---------- */
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.04);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color 120ms var(--ease-out),
+    border-color 120ms var(--ease-out),
+    transform 120ms var(--ease-out);
+}
+
+.btn:hover {
+  background: rgb(255 255 255 / 0.09);
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+  transform: none;
+}
+
+.btn.primary {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.btn.primary:hover {
+  background: color-mix(in oklab, var(--accent) 88%, white);
+}
+
+.btn.icon {
+  width: 36px;
+  padding: 0;
+}
+
+.btn svg,
+.icon-svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- a game's frame: top bar + stage ---------- */
+
+.app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.bar .title {
+  min-width: 0;
+  flex: 1;
+}
+
+.bar .title h1,
+.bar .title h2 {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar .title p {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+}
+
+/* ---------- sheets: menus, results, rules (inside the stage, never a page modal) ---------- */
+
+.sheet {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 20px;
+  background: color-mix(in oklab, var(--bg) 78%, transparent);
+  backdrop-filter: blur(6px);
+  animation: sheet-in 260ms var(--ease-out);
+}
+
+.sheet .card {
+  width: min(460px, 100%);
+  padding: 22px;
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  background: var(--panel-2);
+  box-shadow: 0 24px 60px -20px rgb(0 0 0 / 0.85);
+  animation: card-in 320ms var(--ease-out);
+}
+
+.sheet.leaving {
+  animation: sheet-out 140ms var(--ease-in) forwards;
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sheet-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+}
+
+.toast {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  z-index: 20;
+  max-width: calc(100% - 32px);
+  padding: 9px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--panel-2);
+  box-shadow: 0 12px 30px -10px rgb(0 0 0 / 0.8);
+  font-size: 13px;
+  transform: translateX(-50%);
+  animation: toast-in 220ms var(--ease-out);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+}
+
+.shake {
+  animation: shake 300ms var(--ease-io);
+}
+
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
+}
+
+/* standalone only: a way back to utkuOS */
+.home-link {
+  color: var(--ink-3);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.home-link:hover {
+  color: var(--ink);
+}
+
+
+/* ---------- menus and sheets, shared by every game ---------- */
+
+.stage.menu {
+  overflow: auto;
+}
+
+.menu-inner {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  margin: 0 auto;
+  padding: 28px 20px 32px;
+}
+
+.menu-title {
+  margin-top: 18px;
+  font-size: clamp(30px, 6vw, 44px);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+
+.pitch {
+  max-width: 46ch;
+  margin-top: 10px;
+  color: var(--ink-2);
+  font-size: 15px;
+}
+
+.modes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 26px;
+}
+
+.mode {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.03);
+  text-align: left;
+  transition:
+    background-color 120ms var(--ease-out),
+    border-color 120ms var(--ease-out),
+    transform 120ms var(--ease-out);
+}
+
+.mode:hover {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.mode:active {
+  transform: scale(0.99);
+}
+
+.mode.primary {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.mode-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mode-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.mode-sub {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.mode-meta {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.mode > .icon-svg {
+  color: var(--ink-3);
+}
+
+.footnote {
+  margin-top: 22px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+.card.wide {
+  width: min(560px, 100%);
+}
+
+.card-head,
+.result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.card h2 {
+  font-size: 19px;
+  font-weight: 650;
+}
+
+.card p + p,
+.card p + ol,
+.card ol + p {
+  margin-top: 10px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.rules {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+  color: var(--ink-2);
+}
+
+.rules li::marker {
+  color: var(--accent);
+  font-family: var(--mono);
+}
+
+.keys {
+  margin-top: 14px !important;
+  font-size: 12px;
+}
+
+.badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.score-big {
+  font-size: 56px;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

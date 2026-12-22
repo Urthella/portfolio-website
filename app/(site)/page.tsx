@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 
+import { HomeArcade } from "@/components/v2/arcade"
 import { Hero, HomeIntro } from "@/components/v2/hero"
 import { TechMarquee } from "@/components/v2/tech-marquee"
 import { TentacleLayer } from "@/components/v2/tentacle-layer"
@@ -15,6 +16,7 @@ export default function HomePage() {
       <TentacleLayer />
       <TechMarquee />
       <HomeIntro />
+      <HomeArcade />
     </>
   )
 }

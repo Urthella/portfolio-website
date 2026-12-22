@@ -6,7 +6,9 @@
     "build": "next build",
     "dev": "next dev",
     "lint": "eslint .",
-    "start": "next start"
+    "start": "next start",
+    "build:loopback": "node scripts/build-loopback.mjs",
+    "test": "node --test --no-warnings \"tests/games/*.test.mjs\""
   },
   "dependencies": {
     "@emailjs/browser": "^4.4.1",
@@ -29,10 +31,12 @@
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "esbuild": "0.28.2",
     "eslint": "9.39.2",
     "eslint-config-next": "16.1.6",
     "postcss": "^8.5",
     "tailwindcss": "^4.1.9",
+    "three": "0.188.0",
     "tw-animate-css": "1.3.3",
     "typescript": "^5"
   }
