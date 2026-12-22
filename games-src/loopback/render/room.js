@@ -154,10 +154,8 @@ export function buildRoom(level, { quality, accent }) {
         add(new THREE.CylinderGeometry(0.45, 1.5, hh, 20, 1, true), shaftMat, x, y - hh / 2, z)
       }
     }
-  if (th.flicker && lamps.length) {
-    const f = lamps[1 % lamps.length]
-    tickers.push((t) => (f.material = Math.sin(t * 13) + Math.sin(t * 7.7) > 1.2 ? mats.dark : lampMat))
-  }
+  const flicker = th.flicker ? lamps[1 % lamps.length] : undefined
+  if (flicker) tickers.push((t) => (flicker.material = Math.sin(t * 13) + Math.sin(t * 7.7) > 1.2 ? mats.dark : lampMat))
 
   // practical lights at a few lamps, the key light with shadows, sky fill
   const nPractical = [1, 3, 4, 6][q]
@@ -633,7 +631,7 @@ export function buildRoom(level, { quality, accent }) {
     dust?.tick(t)
   }
 
-  mergeStatic(group, new Set([...lamps, ...lasers.flatMap((l) => [l.core, l.glow])]))
+  mergeStatic(group, new Set([flicker, ...lasers.flatMap((l) => [l.core, l.glow])]))
   return { group, update, theme: th, solids, lights, lamps }
 }
 

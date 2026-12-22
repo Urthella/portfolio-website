@@ -1,6 +1,5 @@
 "use client"
 
-import { useReducedMotion } from "framer-motion"
 import { useSyncExternalStore } from "react"
 
 import { usePerf } from "@/hooks/use-perf"
@@ -10,6 +9,7 @@ type Style = "aurora" | "grid" | "plain"
 
 const KEY = "utkuos-wallpaper"
 const EVENT = "utkuos:wallpaper"
+const HOLD = "utkuos:wallpaper-hold"
 
 function read(): Style {
   try {
@@ -20,17 +20,18 @@ function read(): Style {
   }
 }
 
-// A running game holds the aurora still: its drifting 140px blurs, recomposited every frame, cost the game about a third of its frame rate.
+// A running game holds the aurora still: its drifting 140px blurs, recomposited every frame, cost the game nearly half its frame rate.
 let holds = 0
 /** Freeze the wallpaper's drift until the returned release runs. */
 export function holdStill() {
   holds++
-  window.dispatchEvent(new Event(EVENT))
+  window.dispatchEvent(new Event(HOLD))
   return () => {
     holds--
-    window.dispatchEvent(new Event(EVENT))
+    window.dispatchEvent(new Event(HOLD))
   }
 }
+const subscribeHold = (cb: () => void) => (window.addEventListener(HOLD, cb), () => window.removeEventListener(HOLD, cb))
 
 function subscribe(cb: () => void) {
   window.addEventListener(EVENT, cb)
@@ -50,10 +51,8 @@ const VIGNETTE = { background: "radial-gradient(ellipse at center, transparent 3
  */
 export function Wallpaper() {
   const style = useSyncExternalStore(subscribe, read, () => "aurora" as const)
-  const reduce = useReducedMotion()
-  const { lite } = usePerf()
-  const held = useSyncExternalStore(subscribe, () => holds > 0, () => false)
-  const moving = !reduce && !lite
+  const { lite } = usePerf() // OS reduced motion is handled by the global rule in globals.css
+  const held = useSyncExternalStore(subscribeHold, () => holds > 0, () => false)
   // paused, not removed, so the glow resumes from where it stopped instead of snapping home
   const drift = { animationPlayState: held ? "paused" : "running" } as const
 
@@ -62,15 +61,15 @@ export function Wallpaper() {
       {style === "aurora" && (
         <>
           <div
-            className={cn("absolute -left-[10%] -top-[25%] h-[75vmax] w-[75vmax] rounded-full bg-orange-600/25 blur-[140px]", moving && "aurora-a")}
+            className={cn("absolute -left-[10%] -top-[25%] h-[75vmax] w-[75vmax] rounded-full bg-orange-600/25 blur-[140px]", !lite && "aurora-a")}
             style={drift}
           />
           <div
-            className={cn("absolute -right-[15%] top-[15%] h-[65vmax] w-[65vmax] rounded-full bg-rose-500/20 blur-[140px]", moving && "aurora-b")}
+            className={cn("absolute -right-[15%] top-[15%] h-[65vmax] w-[65vmax] rounded-full bg-rose-500/20 blur-[140px]", !lite && "aurora-b")}
             style={drift}
           />
           <div
-            className={cn("absolute -bottom-[35%] left-[25%] h-[60vmax] w-[60vmax] rounded-full bg-amber-500/15 blur-[140px]", moving && "aurora-c")}
+            className={cn("absolute -bottom-[35%] left-[25%] h-[60vmax] w-[60vmax] rounded-full bg-amber-500/15 blur-[140px]", !lite && "aurora-c")}
             style={drift}
           />
           <div className="absolute inset-0" style={VIGNETTE} />

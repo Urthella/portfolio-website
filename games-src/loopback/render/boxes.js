@@ -47,9 +47,7 @@ export function boxesGeometry(boxes, scale = 2) {
 export const toBox = (a) => ({ min: [a[0], a[1], a[2]], max: [a[3], a[4], a[5]] })
 export const boxOf = (x0, y0, z0, x1, y1, z1) => ({ min: [x0, y0, z0], max: [x1, y1, z1] })
 
-/** The renderer pays per object, not per triangle: static dressing that shares a material becomes one mesh.
- *  Only direct children of the room that never move: opaque standard materials, or additive ones that
- *  don't write depth (their order doesn't matter). keep: meshes the room still moves or re-materials. */
+/** The renderer pays per object, not per triangle: static room dressing that shares a material becomes one mesh. keep: meshes the room still changes. */
 export function mergeStatic(group, keep) {
   const buckets = new Map()
   for (const m of group.children) {
@@ -67,7 +65,9 @@ export function mergeStatic(group, keep) {
       m.updateMatrix()
       return (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix)
     })
-    const merged = new THREE.Mesh(mergeGeometries(geos), list[0].material)
+    const geo = mergeGeometries(geos)
+    if (!geo) continue
+    const merged = new THREE.Mesh(geo, list[0].material)
     merged.castShadow = list[0].castShadow
     merged.receiveShadow = list[0].receiveShadow
     group.remove(...list)

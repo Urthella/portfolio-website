@@ -104,8 +104,8 @@ function autoQuality() {
   const gpu = gpuName()
   if (/swiftshader|llvmpipe|software|basic render/i.test(gpu)) return "low"
   if (state.touch) return "low" // phones and tablets; an ARM laptop or a Chromebook still gets medium
-  if (/qualcomm|arm|mali|adreno|powervr|img-tec|intel|apple gpu|radeon\(tm\) graphics|radeon \d{3}m\b|vega/i.test(gpu)) return "medium" // incl. AMD integrated
-  // no "amd rdna" here: under WebGPU a Radeon 760M laptop iGPU reports the same "amd rdna-3" as an RX 7900
+  if (/qualcomm|arm|mali|adreno|powervr|img-tec|intel|apple gpu|radeon\(tm\) graphics|radeon \d{3}m\b|vega \d+ graphics/i.test(gpu)) return "medium" // incl. AMD integrated
+  // shortcut: no "amd rdna" here, so a WebGPU RX 6000/7000 starts at high: a Radeon 760M laptop iGPU reports the same "amd rdna-3"; upgrade once adapter info tells them apart
   if (/rtx ?[2-9]0|rx ?[6-9]\d{3}|apple m\d+ (pro|max|ultra)|nvidia (turing|ampere|lovelace|blackwell)/i.test(gpu)) return "ultra"
   if (/apple/i.test(gpu)) return "medium" // WebGPU on a Mac reports "apple metal-3", without the chip
   return "high"
@@ -178,7 +178,7 @@ function loadLevel(id) {
   hale.reset()
   room = buildRoom(level, { quality, accent })
   scene.add(room.group)
-  fps.t = fps.n = 0
+  fps.t = fps.n = fps.low = 0
   fps.skip = true // a new room compiles its shaders on the first frames: don't judge the GPU by them
   const th = room.theme
   setAtmosphere(th.fog, th.lamp, th.fogDensity)
@@ -891,7 +891,7 @@ function sounds(v) {
   audio.setTension(tense)
 }
 
-/** Auto quality: if frames stay slow, step down one tier. High and up aim at 60 fps, medium at 30. */
+/** Auto quality: if frames stay slow, step down a tier (two when far below). High and up aim at 60 fps, medium at 30. */
 function monitor(dt) {
   if (state.settings.quality !== "auto" || quality === "low" || params.get("quality")) return
   fps.t += dt
