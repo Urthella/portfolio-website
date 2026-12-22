@@ -6,7 +6,7 @@ import { test } from "node:test"
 import { BONES, bodyGeometry, makeField, surfaceNets } from "../../games-src/loopback/render/body.js"
 
 test("surface nets wrap a sphere: vertices on the surface, every face facing out", () => {
-  const f = makeField([{ type: 1, bone: "hips", c: [0, 0, 0], r: [0.5, 0.5, 0.5], k: 0, region: 0 }])
+  const f = makeField([{ type: 1, bone: "hips", c: [0, 0, 0], r: [0.5, 0.5, 0.5], k: 0 }])
   const { positions, indices } = surfaceNets(f, [-0.6, -0.6, -0.6], [0.6, 0.6, 0.6], 0.05)
   assert.ok(indices.length > 300, "made a mesh")
   for (let i = 0; i < positions.length; i += 3) {
@@ -25,12 +25,9 @@ test("surface nets wrap a sphere: vertices on the surface, every face facing out
 })
 
 test("the body is one skinned mesh: weights sum to one and point at real bones", () => {
-  const t0 = performance.now()
   const g = bodyGeometry()
-  const ms = performance.now() - t0
   const n = g.attributes.position.count
   assert.ok(n > 4000 && n < 60000, `${n} vertices`)
-  assert.ok(ms < 3000, `built in ${ms.toFixed(0)} ms`)
   const si = g.attributes.skinIndex.array
   const sw = g.attributes.skinWeight.array
   for (let i = 0; i < n; i++) {

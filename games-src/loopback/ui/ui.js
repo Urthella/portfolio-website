@@ -336,7 +336,7 @@ export function makeUI(state) {
   const hideCard = () => card.classList.remove("on")
   const wait = (ms) => new Promise((r) => setTimeout(r, ms))
   /** hold: how to wait out the card (a skippable wait, say) */
-  async function chapterCard(n, hold = wait) {
+  async function chapterCard(n, hold) {
     const c = CHAPTERS[n]
     showCard(`<div class="line"><em>${L(c.n)} · </em>${L(c.title)}</div>`)
     await hold(2600)

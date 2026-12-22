@@ -124,9 +124,13 @@ function resetLoop(w, toPort = true) {
 const echoAt = (e, t) => e.frames[Math.min(t, e.frames.length - 1)]
 
 const reach = (a, p) => Math.hypot(a[0] - p[0], a[2] - p[2]) < REACH && Math.abs(a[1] - p[1]) < 1
+/** Feet f on plate p: inside its square and level with it. */
+export const onPlate = (f, p) => Math.abs(f[0] - p.at[0]) <= p.size / 2 && Math.abs(f[2] - p.at[2]) <= p.size / 2 && Math.abs(f[1] - p.at[1]) < 0.3
+
 const nearest = (list, at, p) =>
   list.filter((x) => reach(at(x), p)).sort((a, b) => Math.hypot(at(a)[0] - p[0], at(a)[2] - p[2]) - Math.hypot(at(b)[0] - p[0], at(b)[2] - p[2]))[0]
 const freeSocket = (w, p) => nearest(w.sockets.filter((s) => !w.cells.some((c) => c.in === s.id)), (s) => s.at, p)
+const looseCell = (w, p) => nearest(w.cells.filter((c) => c.by === null), (c) => c.pos, p)
 
 /** The top of the highest solid under p that a loose cell can rest on (a lift rising a little still counts). */
 function restOn(p, solids) {
@@ -154,7 +158,7 @@ function handle(w, who, p, ev) {
     ev.push(s ? { type: "socket", id: s.id, on: true } : { type: "drop", cell: held.id })
     return true
   }
-  const c = nearest(w.cells.filter((c) => c.by === null), (c) => c.pos, p)
+  const c = looseCell(w, p)
   if (!c) return false
   if (c.in) ev.push({ type: "socket", id: c.in, on: false })
   Object.assign(c, { by: who, in: null })
@@ -257,8 +261,7 @@ export function stepWorld(w, input) {
   // plates, from where everyone stands now
   const feet = [...live.map((b) => b.p), ...echoes.filter(Boolean)]
   for (const p of w.plates) {
-    const h = p.size / 2
-    const down = feet.some((f) => Math.abs(f[0] - p.at[0]) <= h && Math.abs(f[2] - p.at[2]) <= h && Math.abs(f[1] - p.at[1]) < 0.3)
+    const down = feet.some((f) => onPlate(f, p))
     if (down !== p.down) ev.push({ type: "plate", id: p.id, down })
     p.down = down
     w.down[p.id] = down
@@ -428,7 +431,7 @@ export function stepWorld(w, input) {
 
   const term = w.mode === "free" && w.terminals.find((t) => Math.hypot(t.at[0] - w.player.p[0], t.at[2] - w.player.p[2]) < 1.4)
   const carried = w.cells.some((c) => c.by === me)
-  const cellAct = carried ? (freeSocket(w, ctrl.p) ? "seat" : "drop") : nearest(w.cells.filter((c) => c.by === null), (c) => c.pos, ctrl.p) && "take"
+  const cellAct = carried ? (freeSocket(w, ctrl.p) ? "seat" : "drop") : looseCell(w, ctrl.p) && "take"
   w.prompt = cellAct // E acts on a cell before a terminal, so the prompt does too
     ? { kind: cellAct }
     : term

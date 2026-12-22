@@ -25,8 +25,21 @@ function canvas(w, h, draw) {
 
 const hex = (n) => `#${n.toString(16).padStart(6, "0")}`
 
+/** Each stretch of wall side s, scanned every 25 cm, where ok(u) holds for more than min metres: fn(start, len). */
+function runs(s, ok, min, fn) {
+  let start = null
+  for (let u = s.from; u <= s.to + 0.001; u += 0.25) {
+    const good = u < s.to && ok(u)
+    if (good && start === null) start = u
+    if (!good && start !== null) {
+      if (u - start > min) fn(start, u - start)
+      start = null
+    }
+  }
+}
+
 /** A wall readout: grid, a trace and a few lines of station text in the room's glow colour. */
-function screenTexture(th, rnd) {
+function readoutTexture(th, rnd) {
   return canvas(256, 160, (g, w, h) => {
     g.fillStyle = "#020405"
     g.fillRect(0, 0, w, h)
@@ -133,7 +146,7 @@ export function dressKit({ level, th, B, q, group, mats, glowMat, tickers, sides
   }
 
   // ---- wall kit, in the bays between ribs (z walls skip the bays the lake windows use) ----
-  const screenMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: screenTexture(th, rnd), emissiveIntensity: 1.1, roughness: 0.3 })
+  const screenMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: readoutTexture(th, rnd), emissiveIntensity: 1.1, roughness: 0.3 })
   const code = level.id.toUpperCase().replace(/^(C\d)(\w)$/, "$1-$2")
   const stencilMat = new THREE.MeshStandardMaterial({ map: stencilTexture(code, th.sign[1]), transparent: true, opacity: 0.55, roughness: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })
   const want = [...th.fx.includes("steam") ? ["vent", "vent"] : [], ...th.fx.includes("sparks") ? ["junction"] : [], "stencil"]
@@ -178,25 +191,15 @@ export function dressKit({ level, th, B, q, group, mats, glowMat, tickers, sides
   // a cable tray along every wall above head height (jumps top out under 3 m), with brackets and bundles
   if (B.h >= 4.5) {
     const ty = Math.min(B.h - 1.1, 3.4)
-    for (const s of sides) {
-      let start = null
-      for (let u = s.from; u <= s.to + 0.001; u += 0.25) {
-        const ok = u < s.to && wallBehind(s, u, ty) && !solidAt(solids, wallPoint(s, u, ty, 0.2))
-        if (ok && start === null) start = u
-        if ((!ok || u >= s.to) && start !== null) {
-          const len = u - start
-          if (len > 1.5) {
-            const mid = start + len / 2
-            const run = [-len / 2 + 0.05, len / 2 - 0.05]
-            wallBox(s, mid, run, [ty, ty + 0.02], [0.05, 0.38], "metal")
-            wallBox(s, mid, run, [ty, ty + 0.09], [0.36, 0.38], "metal")
-            for (let k = 0; k < 3; k++) wallBox(s, mid, run, [ty + 0.02, ty + 0.06 + k * 0.012], [0.08 + k * 0.09, 0.15 + k * 0.09], "dark")
-            for (let a = start + 0.4; a < u - 0.3; a += 1.5) wallBox(s, a, [-0.03, 0.03], [ty - 0.12, ty], [0, 0.38], "rail")
-          }
-          start = null
-        }
-      }
-    }
+    for (const s of sides)
+      runs(s, (u) => wallBehind(s, u, ty) && !solidAt(solids, wallPoint(s, u, ty, 0.2)), 1.5, (start, len) => {
+        const mid = start + len / 2
+        const run = [-len / 2 + 0.05, len / 2 - 0.05]
+        wallBox(s, mid, run, [ty, ty + 0.02], [0.05, 0.38], "metal")
+        wallBox(s, mid, run, [ty, ty + 0.09], [0.36, 0.38], "metal")
+        for (let k = 0; k < 3; k++) wallBox(s, mid, run, [ty + 0.02, ty + 0.06 + k * 0.012], [0.08 + k * 0.09, 0.15 + k * 0.09], "dark")
+        for (let a = start + 0.4; a < start + len - 0.3; a += 1.5) wallBox(s, a, [-0.03, 0.03], [ty - 0.12, ty], [0, 0.38], "rail")
+      })
   }
 
   const redMat = new THREE.MeshStandardMaterial({ color: 0x8c1d18, roughness: 0.55, metalness: 0.3 })
@@ -268,22 +271,12 @@ export function dressKit({ level, th, B, q, group, mats, glowMat, tickers, sides
 
     const frostMat = new THREE.MeshBasicMaterial({ map: frostTexture(), transparent: true, opacity: 0.22 + th.ice * 0.3, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xbfe6ff })
     const fh = 0.5 + th.ice * 0.9
-    for (const s of sides) {
-      let start = null
-      for (let u = s.from; u <= s.to + 0.001; u += 0.25) {
-        const ok = u < s.to && wallBehind(s, u, 0.3) && wallBehind(s, u, fh)
-        if (ok && start === null) start = u
-        if ((!ok || u >= s.to) && start !== null) {
-          const len = u - start
-          if (len > 0.5) {
-            const geo = new THREE.PlaneGeometry(len, fh)
-            geo.attributes.uv.array.forEach((_, i, a) => i % 2 === 0 && (a[i] *= len / 2))
-            flat(geo, frostMat, s, start + len / 2, fh / 2, 0.04)
-          }
-          start = null
-        }
-      }
-    }
+    for (const s of sides)
+      runs(s, (u) => wallBehind(s, u, 0.3) && wallBehind(s, u, fh), 0.5, (start, len) => {
+        const geo = new THREE.PlaneGeometry(len, fh)
+        geo.attributes.uv.array.forEach((_, i, a) => i % 2 === 0 && (a[i] *= len / 2))
+        flat(geo, frostMat, s, start + len / 2, fh / 2, 0.04)
+      })
   }
 
   // ---- effects ----

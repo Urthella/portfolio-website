@@ -17,7 +17,7 @@ const UP = new THREE.Vector3(0, 1, 0)
 const glowMat = (color, intensity = 3) => new THREE.MeshStandardMaterial({ color: 0x000000, emissive: color, emissiveIntensity: intensity, roughness: 1 })
 /** Floor tiles with standing water: darker, mirror-smooth where the puddle mask says so. */
 function wetFloor(tex, color) {
-  const m = new THREE.MeshStandardNodeMaterial({ map: tex.map, normalMap: tex.normalMap, roughnessMap: tex.roughnessMap, color, metalness: 0.2, normalScale: new THREE.Vector2(0.6, 0.6), envMapIntensity: 0.6 })
+  const m = new THREE.MeshStandardNodeMaterial({ map: tex.map, normalMap: tex.normalMap, roughnessMap: tex.roughnessMap, color, metalness: 0.2, normalScale: new THREE.Vector2(0.6, 0.6) })
   const wet = puddles(positionWorld.xz)
   m.colorNode = materialColor.mul(mix(1, 0.5, wet))
   m.roughnessNode = mix(materialRoughness, 0.04, wet)

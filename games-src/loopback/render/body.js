@@ -95,7 +95,9 @@ const smin = (a, b, k) => {
  * The union of prims, each blended in with its own k. With a box, space is cut into blocks that each
  * keep only the prims within reach, so a sample looks at a handful of shapes instead of all of them.
  */
-export function makeField(prims, box = null, bs = 0.09) {
+const bs = 0.09 // field cell size, metres
+
+export function makeField(prims, box = null) {
   for (const q of prims) {
     if (q.type === 0) {
       q.bc = q.a.map((v, i) => (v + q.b[i]) / 2)

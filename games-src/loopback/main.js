@@ -13,7 +13,7 @@ import { buildRoom } from "./render/room.js"
 import { makeSky } from "./render/sky.js"
 import { surfaces } from "./render/textures.js"
 import { LEVELS, levelById } from "./sim/levels.js"
-import { createWorld, echoFrame, stepWorld, TICK } from "./sim/world.js"
+import { createWorld, echoFrame, onPlate, stepWorld, TICK } from "./sim/world.js"
 import { makeDirector } from "./story/director.js"
 import { hintClock } from "./story/hints.js"
 import { ENDINGS, LINES, LOGS, UI } from "./story/text.js"
@@ -404,9 +404,11 @@ async function startGame(id, { card = true } = {}) {
   state.mode = "playing"
 }
 
-/** While a scene plays, any key, click or tap skips it: hold(ms) waits unless skipped; done() stops listening. */
+/** While a scene plays, any key, click, tap or pad button skips it: hold(ms) waits unless skipped; done() stops listening. */
 function skippable() {
   let skipped = false
+  const padDown = () => !!navigator.getGamepads?.().some((g) => g?.buttons.some((b) => b.pressed))
+  let padWas = padDown() // the press that started the scene doesn't count
   const skip = (e) => {
     if (e.type !== "keydown" || !e.repeat) skipped = true
   }
@@ -420,7 +422,13 @@ function skippable() {
     hold: (ms) =>
       new Promise((r) => {
         const end = performance.now() + ms
-        const tick = () => (skipped || performance.now() >= end ? r() : setTimeout(tick, 50))
+        const tick = () => {
+          const pad = padDown()
+          if (pad && !padWas) skipped = true
+          padWas = pad
+          if (skipped || performance.now() >= end) r()
+          else setTimeout(tick, 50)
+        }
         tick()
       }),
     done() {
@@ -804,7 +812,7 @@ function plateMarks(frames) {
   const out = []
   let was = false
   frames.forEach((f, i) => {
-    const on = world.plates.some((p) => Math.abs(f[0] - p.at[0]) <= p.size / 2 && Math.abs(f[2] - p.at[2]) <= p.size / 2 && Math.abs(f[1] - p.at[1]) < 0.3)
+    const on = world.plates.some((p) => onPlate(f, p))
     if (on && !was) out.push(i / world.takeTicks)
     was = on
   })

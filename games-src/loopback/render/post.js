@@ -52,7 +52,6 @@ export const grade = {
   uGain: uniform(new THREE.Color(1, 1, 1)),
   uSat: uniform(1),
   uWet: uniform(0.35),
-  uBloom: uniform(0.55),
 }
 
 /** Distance haze plus a lit mist that pools below knee height. One node for every room; setAtmosphere() retunes it. */
@@ -100,7 +99,7 @@ export function makePost(renderer, scene, camera, quality, { reflect = true, occ
   const vel = scenePass.getTextureNode("velocity")
 
   let hdr = color
-  // ?view=ao|ssr|wet|glow (with ?debug) shows one buffer instead of the frame
+  // ?view=ao|ssr|wet|glow shows one buffer instead of the frame
   const view = new URLSearchParams(location.search).get("view")
   let debugView = view === "glow" ? glow : null
   const needNormals = q >= 2 && (occlude || (reflect && q >= 3))
@@ -142,7 +141,7 @@ export function makePost(renderer, scene, camera, quality, { reflect = true, occ
     const src = glow.rgb.add(max(color.rgb.sub(2.6), 0).mul(0.5))
     const b = bloom(src, 1, q >= 2 ? 0.55 : 0.4, 0)
     disposables.push(b)
-    hdr = vec4(hdr.rgb.add(b.rgb.mul(grade.uBloom)), 1)
+    hdr = vec4(hdr.rgb.add(b.rgb.mul(0.55)), 1)
   }
 
   const src = convertToTexture(hdr)

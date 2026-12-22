@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { createWorld, stepWorld } from "../../games-src/loopback/sim/world.js"
+import { createWorld, onPlate, stepWorld } from "../../games-src/loopback/sim/world.js"
 import { kinds, play } from "./loopback-bot.mjs"
 
 const floor = [-20, -1, -20, 20, 0, 20]
@@ -236,4 +236,11 @@ test("the prompt says what E would do with a cell: take it, seat it, or put it d
   assert.equal(w.prompt?.kind, "drop")
   play(w, [["go", -3, 0]])
   assert.equal(w.prompt?.kind, "seat")
+})
+
+test("feet are on a plate inside its square and level with it, not over its edge or mid-jump above it", () => {
+  const p = { at: [2, 0, -3], size: 1.2 }
+  assert.ok(onPlate([2.55, 0.1, -3.55], p))
+  assert.ok(!onPlate([2.65, 0, -3], p))
+  assert.ok(!onPlate([2, 0.4, -3], p))
 })

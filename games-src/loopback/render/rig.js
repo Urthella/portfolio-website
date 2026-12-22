@@ -107,7 +107,10 @@ function hose(radius, mat) {
   /** a, z: ends in world space; toLocal: the inverse of the owner's world matrix. */
   mesh.userData.solve = (a, z, dt, toLocal) => {
     if (!ready) {
-      for (let i = 0; i <= N; i++) pts[i].lerpVectors(a, z, i / N), prev[i].copy(pts[i])
+      for (let i = 0; i <= N; i++) {
+        pts[i].lerpVectors(a, z, i / N)
+        prev[i].copy(pts[i])
+      }
       ready = true
     }
     for (let i = 1; i < N; i++) {
