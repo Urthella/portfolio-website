@@ -138,16 +138,16 @@ function Markdown({ text, fs, openPath }: { text: string; fs: FsDir; openPath: (
       {parseMarkdown(text).map((b, i) => {
         if (b.type === "h1")
           return (
-            <h1 key={i} className="mb-3 text-2xl font-semibold tracking-tight text-white first:mt-0 sm:text-[1.7rem]">
+            <h2 key={i} className="mb-3 text-2xl font-semibold tracking-tight text-white first:mt-0 sm:text-[1.7rem]">
               {lines(b)}
-            </h1>
+            </h2>
           )
         if (b.type === "h2")
           return (
-            <h2 key={i} className="mt-8 mb-2 flex items-center gap-2.5 text-base font-semibold text-white/90">
+            <h3 key={i} className="mt-8 mb-2 flex items-center gap-2.5 text-base font-semibold text-white/90">
               <span aria-hidden className="h-4 w-1 rounded-full bg-orange-500" />
               <span>{lines(b)}</span>
-            </h2>
+            </h3>
           )
         if (b.type === "ul")
           return (

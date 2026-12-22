@@ -169,7 +169,7 @@ export const experiences: Experience[] = [
 ]
 
 export const skillGroups: { label: string; items: string[] }[] = [
-  { label: "Languages", items: ["Java 17", "Python", "JavaScript", "TypeScript", "SQL", "Verilog"] },
+  { label: "Languages", items: ["Java 17", "Python", "JavaScript", "TypeScript", "Go", "Rust", "SQL", "Verilog"] },
   { label: "Frontend", items: ["Next.js", "React", "Tailwind CSS"] },
   { label: "Backend", items: ["Node.js", "Express.js", "NestJS", "Spring Boot 3", "REST APIs"] },
   { label: "Databases", items: ["PostgreSQL", "MongoDB", "Redis", "Prisma"] },
@@ -500,25 +500,25 @@ export const articles: { title: string; blurb: string; tag: string; href: string
     title: "The Part Where the Fun Begins: Social Engineering",
     blurb: "How social-engineering attacks actually work, and how to defend against them.",
     tag: "Security",
-    href: MEDIUM,
+    href: "https://medium.com/@urthella1/the-part-where-the-fun-beggins-social-engineering-c1b5cbaa5ffb",
   },
   {
     title: "SQL Injection: The Vulnerability That Never Goes Away",
     blurb: "A deep dive into SQLi: attack methods and the protection techniques that hold up.",
     tag: "Security",
-    href: MEDIUM,
+    href: "https://medium.com/@urthella1/sql-injection-the-vulnerability-that-never-goes-away-fc5f931f3a7c",
   },
   {
     title: "Understanding the OSI Model",
     blurb: "The layers and mechanics of the OSI model that sit under network communication.",
     tag: "Networking",
-    href: MEDIUM,
+    href: "https://medium.com/@urthella1/osi-modelini-anlamak-96cb794b44d7",
   },
   {
     title: "VPN: The Secure Gateway of the Digital World",
     blurb: "How VPNs work, their real security advantages, and how to pick the right one.",
     tag: "Security",
-    href: MEDIUM,
+    href: "https://medium.com/@urthella1/vpn-dijital-d%C3%BCnyan%C4%B1n-g%C3%BCvenli-kap%C4%B1s%C4%B1-3fea39c03de0",
   },
 ]
 

@@ -48,7 +48,7 @@ export function About() {
   const aboutHero = c.aboutHero
   return (
     <section id="about" className="relative mx-auto max-w-6xl px-4 py-24 sm:px-6">
-      <SectionHeading index="01" label={c.ui.headings.about.label} title={aboutHero.sides.map((s) => s.title).join(" × ")} />
+      <SectionHeading as="h1" index="01" label={c.ui.headings.about.label} title={aboutHero.sides.map((s) => s.title).join(" × ")} />
 
       <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr]">
         {/* left: intro + two sides + note */}

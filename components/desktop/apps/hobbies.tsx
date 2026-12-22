@@ -34,7 +34,7 @@ export default function Hobbies() {
 
         <header>
           <p className="font-mono text-xs text-orange-400">{`// ${head.label}`}</p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white @md:text-3xl">{t.title}</h1>
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight text-white @md:text-3xl">{t.title}</h2>
           <p className="mt-2 max-w-prose text-sm leading-relaxed text-white/55">{head.subtitle}</p>
         </header>
 
@@ -59,7 +59,7 @@ export default function Hobbies() {
                   >
                     <Icon className="h-5 w-5" aria-hidden />
                   </span>
-                  <h2 className="font-semibold text-white">{h.title}</h2>
+                  <h3 className="font-semibold text-white">{h.title}</h3>
                 </div>
                 <p className="mt-3 text-sm leading-relaxed text-white/60">{h.text}</p>
               </li>
@@ -70,9 +70,9 @@ export default function Hobbies() {
         <section aria-labelledby={coachId} className="space-y-4">
           <div>
             <p className="font-mono text-xs text-orange-400">{`// ${coach.label}`}</p>
-            <h2 id={coachId} className="mt-1 text-xl font-semibold tracking-tight text-white">
+            <h3 id={coachId} className="mt-1 text-xl font-semibold tracking-tight text-white">
               {coach.title}
-            </h2>
+            </h3>
             <p className="mt-1.5 max-w-prose text-sm leading-relaxed text-white/55">{coach.subtitle}</p>
           </div>
 
@@ -82,7 +82,7 @@ export default function Hobbies() {
                 key={s.title}
                 className="flex flex-col rounded-2xl border border-white/10 bg-gradient-to-b from-orange-500/[0.06] to-white/[0.02] p-4 @md:p-5"
               >
-                <h3 className="font-semibold text-white">{s.title}</h3>
+                <h4 className="font-semibold text-white">{s.title}</h4>
                 <p className="mt-2 text-sm leading-relaxed text-white/60">{s.text}</p>
                 <ul className="mt-4 space-y-2">
                   {s.includes.map((inc) => (
