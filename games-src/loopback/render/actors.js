@@ -126,20 +126,48 @@ export function makeActors(scene, quality) {
     glitch[i] = 1
   }
 
+  // echoes and the projection build up from the feet when they (re)appear and come apart from the head when they go
+  const HEIGHT = 2.1
+  let lastLoopT = 0
+  const phase = new Map() // rig -> { k: 0..1 built, out, y: feet height, last: [x, z] }
+  function materialize(rig, mat, body, dt, restart) {
+    let s = phase.get(rig)
+    if (body) {
+      if (!s || s.out || restart || Math.hypot(body.p[0] - s.last[0], body.p[2] - s.last[1]) > 1.5) s = { k: 0 }
+      s.k = Math.min(1, s.k + dt * 2.4)
+      s.y = body.p[1]
+      s.last = [body.p[0], body.p[2]]
+      phase.set(rig, s)
+      mat.uniforms.uCut.value = s.k < 1 ? s.y + s.k * HEIGHT : 1e3
+      return true
+    }
+    if (!s) return false
+    s.out = true
+    s.k -= dt * 3
+    if (s.k <= 0) {
+      phase.delete(rig)
+      return false
+    }
+    mat.uniforms.uCut.value = s.y + s.k * HEIGHT
+    return true
+  }
+
   /** v: interpolated bodies for this frame. */
   function update(v, dt, t) {
     for (const m of [projMat, phantomMat, statueMat, ...echoMats]) m.uniforms.uTime.value = t
     // Defne
     animate(player, v.player, dt, t)
     // projection
-    proj.root.visible = !!v.proj
+    proj.root.visible = materialize(proj, projMat, v.proj, dt)
     if (v.proj) animate(proj, v.proj, dt, t)
-    // echoes
+    // echoes: a loop restart sends them all back to their first frame
+    const restart = v.loopT < lastLoopT
+    lastLoopT = v.loopT
     echoes.forEach((r, i) => {
       const e = v.echoes[i]
       glitch[i] = Math.max(0, glitch[i] - dt * 2)
       echoMats[i].uniforms.uGlitch.value = glitch[i] + (e?.scanned ? 0.5 + 0.5 * Math.sin(t * 30) : 0)
-      r.root.visible = !!e || glitch[i] > 0
+      r.root.visible = materialize(r, echoMats[i], e, dt, restart) || glitch[i] > 0
       if (!e) return
       animate(r, e, dt, t)
     })

@@ -55,8 +55,9 @@ export function makeUI(state) {
   root.append(hud, subsLayer)
 
   const fade = el(`<div id="fade" class="layer"></div>`)
+  const skip = el(`<div id="skip" class="layer off" aria-hidden="true"><span></span></div>`)
   const card = el(`<div id="card" class="layer"><div class="inner"></div></div>`)
-  root.append(fade, card)
+  root.append(fade, card, skip)
 
   /* ---------- touch ---------- */
   const touch = el(`
@@ -362,6 +363,10 @@ export function makeUI(state) {
     subtitle,
     clearSub,
     fade: (on) => fade.classList.toggle("on", on),
+    skip: (on) => {
+      $("span", skip).innerHTML = state.touch ? t("skip") : `<span class="key">Esc</span>${t("skip")}`
+      skip.classList.toggle("off", !on)
+    },
     card: { show: showCard, hide: hideCard, chapter: chapterCard, el: card },
     sheet: { settings: settingsSheet, chapters: chaptersSheet, credits: creditsSheet, pause: pauseSheet, log: logSheet, mobile: mobileNote, close: closeSheet, isOpen: () => !!openSheet },
     touch: {

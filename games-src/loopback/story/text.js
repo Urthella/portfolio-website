@@ -12,6 +12,12 @@ export const SPEAKERS = {
 
 // Each line: [speaker, en, tr]. A key plays its lines in order.
 export const LINES = {
+  // the opening shot, over the ice: the call that never leaves
+  intro: [
+    ["H", "To surface base, from Ayaz station.", "Yüzey üssüne, Ayaz istasyonundan."],
+    ["H", "Forty-one souls held in the lattice. Please come.", "Kırk bir kişi örgüde tutuluyor. Lütfen gelin."],
+    ["H", "Not sent. Antenna iced over. Retrying in one minute.", "Gönderilmedi. Anten buzlandı. Bir dakika sonra yeniden denenecek."],
+  ],
   p1_wake: [
     ["H", "Good morning, Defne.", "Günaydın Defne."],
     ["H", "You have been asleep for a while. Stand slowly. The floor is colder than you remember.", "Bir süredir uyuyordun. Yavaşça kalk. Zemin hatırladığından daha soğuk."],
@@ -227,6 +233,7 @@ export const UI = {
   play: { en: "Play", tr: "Oyna" },
   continue: { en: "Continue", tr: "Devam et" },
   newGame: { en: "New game", tr: "Yeni oyun" },
+  skip: { en: "Skip", tr: "Atla" },
   chapters: { en: "Chapters", tr: "Bölümler" },
   settings: { en: "Settings", tr: "Ayarlar" },
   back: { en: "Back", tr: "Geri" },

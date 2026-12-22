@@ -190,3 +190,8 @@ input[type="range"] { width: 180px; accent-color: var(--hale); height: 44px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* intro skip hint: bottom right, out of the subtitles' way */
+#skip { z-index: 27; pointer-events: none; display: flex; align-items: flex-end; justify-content: flex-end; padding: 28px 32px; transition: opacity 0.4s var(--ease-out) 1.2s; }
+#skip.off { opacity: 0; transition: opacity 0.15s var(--ease-in); }
+#skip > span { display: inline-flex; align-items: center; gap: 8px; font: 500 12px/1 "Geist Mono", ui-monospace, monospace; letter-spacing: 0.08em; color: var(--mute); }

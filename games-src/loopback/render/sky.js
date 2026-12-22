@@ -226,6 +226,11 @@ export function makeSky(renderer, quality) {
       const k = t * 0.03
       camera.position.set(Math.sin(k) * 18, 2.6 + Math.sin(k * 2) * 0.6, -4 + Math.cos(k) * 9)
       camera.lookAt(Math.sin(k * 0.7) * 12, 11, -70)
+    } else if (mode === "intro") {
+      // t from the start of the shot: in from the far shore, down to the hatch, looking into the ice at the crew's lights
+      const u = THREE.MathUtils.smootherstep(t, 0, 12.5)
+      camera.position.set(-12 + 17.5 * u, 9 - 7.4 * u, 10 - 30.5 * u)
+      camera.lookAt(9 + 0.5 * u, 3 - 4.5 * u, -30 - u)
     } else {
       const k = Math.max(0, t - releaseT)
       camera.position.set(-8, 2.5 + k * 0.25, 2 - k * 0.2)

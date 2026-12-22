@@ -341,7 +341,7 @@ export function buildRoom(level, { quality, accent }) {
     }
     const bar = glowMat(0xff3030, 2.2)
     for (const side of [-1, 1]) add(alongX ? new THREE.BoxGeometry(len, 0.05, 0.03) : new THREE.BoxGeometry(0.03, 0.05, len), bar, cx + (alongX ? 0 : side * 0.27), b.max[1] + 0.08, cz + (alongX ? side * 0.27 : 0))
-    return { slab, base: b.min[1] + H / 2, H, pips, bar }
+    return { slab, base: b.min[1] + H / 2, H, pips, bar, was: 0, kick: 0 }
   })
 
   const lifts = level.lifts.map((l) => {
@@ -434,7 +434,10 @@ export function buildRoom(level, { quality, accent }) {
     const body = add(new THREE.SphereGeometry(0.24, 24, 16), mats.dark, 0, 0, 0, g)
     body.castShadow = true
     add(new THREE.TorusGeometry(0.34, 0.03, 8, 32), mats.metal, 0, 0, 0, g).rotation.x = Math.PI / 2
-    for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.06, 0.04, 0.36), mats.metal, s * 0.36, 0, 0, g)
+    const rotor = new THREE.Group()
+    for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.06, 0.04, 0.36), mats.metal, s * 0.36, 0, 0, rotor)
+    g.add(rotor)
+    g.rotation.order = "YXZ" // yaw, then lean
     const eyeMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.8, 0.4) })
     add(new THREE.SphereGeometry(0.075, 16, 12), eyeMat, 0, 0, 0.2, g)
     const coneLen = d.range ?? 9
@@ -452,7 +455,7 @@ export function buildRoom(level, { quality, accent }) {
     const beam = add(new THREE.CylinderGeometry(0.012, 0.012, 1, 6, 1, true), basic(0.6, 2.4, 3), 0, 0, 0)
     beam.visible = false
     group.add(g)
-    return { g, eyeMat, coneMat, spot, beam }
+    return { g, eyeMat, coneMat, spot, beam, rotor, last: null }
   })
 
   // the port: a ring on the floor, glyphs turning, a column of light
@@ -521,7 +524,12 @@ export function buildRoom(level, { quality, accent }) {
     })
     level.doors.forEach((d, i) => {
       const D = doors[i]
-      D.slab.position.y = D.base + v.doors[i] * D.H
+      // the locks let go with a jolt, then the slab eases up; eased stays above the sim's box once she fits under (o > 0.5)
+      const o = v.doors[i]
+      if (o > 0 && D.was === 0) D.kick = 1
+      D.was = o
+      D.kick = Math.max(0, D.kick - dt * 3.5)
+      D.slab.position.y = D.base + o * o * (3 - 2 * o) * D.H + Math.sin(t * 95) * 0.012 * D.kick
       for (const pip of D.pips) {
         const on = pip.n.s !== undefined ? v.sockets[pip.n.s] : v.plates[pip.n.i]
         const ok = pip.n.inv ? !on : on
@@ -585,6 +593,16 @@ export function buildRoom(level, { quality, accent }) {
       const s = v.drones[i]
       D.g.position.set(s.pos[0], s.pos[1] + Math.sin(t * 2.2 + i) * 0.06, s.pos[2])
       D.g.rotation.y = s.yaw
+      // lean into its motion: nose down going forward, banked into a sideways drift
+      const vx = D.last && dt > 0 ? (s.pos[0] - D.last[0]) / dt : 0
+      const vz = D.last && dt > 0 ? (s.pos[2] - D.last[1]) / dt : 0
+      D.last = [s.pos[0], s.pos[2]]
+      const fwd = vx * Math.sin(s.yaw) + vz * Math.cos(s.yaw)
+      const side = vx * Math.cos(s.yaw) - vz * Math.sin(s.yaw)
+      const k = Math.min(1, dt * 5)
+      D.g.rotation.x += (THREE.MathUtils.clamp(fwd * 0.09, -0.3, 0.3) - D.g.rotation.x) * k
+      D.g.rotation.z += (THREE.MathUtils.clamp(-side * 0.09, -0.3, 0.3) - D.g.rotation.z) * k
+      D.rotor.rotation.y += dt * (s.state === "alert" ? 22 : 12)
       const c = s.state === "alert" ? [3.2, 0.3, 0.2] : s.state === "scan" ? [0.5, 2.2, 3] : [3, 1.6, 0.35]
       D.eyeMat.color.setRGB(...c)
       D.coneMat.uniforms.uColor.value.setRGB(c[0] / 3, c[1] / 3, c[2] / 3)

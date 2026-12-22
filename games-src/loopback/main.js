@@ -16,7 +16,7 @@ import { LEVELS, levelById } from "./sim/levels.js"
 import { createWorld, echoFrame, stepWorld, TICK } from "./sim/world.js"
 import { makeDirector } from "./story/director.js"
 import { hintClock } from "./story/hints.js"
-import { ENDINGS, LOGS, UI } from "./story/text.js"
+import { ENDINGS, LINES, LOGS, UI } from "./story/text.js"
 import { makeUI } from "./ui/ui.js"
 
 const SAVE_KEY = "games:loopback"
@@ -249,7 +249,7 @@ function view(alpha) {
     b.carry = new THREE.Vector3(b.p[0] + Math.sin(b.yaw) * 0.32, b.p[1] + 1.05, b.p[2] + Math.cos(b.yaw) * 0.32)
     return { p: [b.carry.x, b.carry.y - 0.21, b.carry.z], yaw: b.yaw, in: false }
   })
-  return { player, proj, echoes, cells }
+  return { player, proj, echoes, cells, loopT: world.loopT }
 }
 
 /* ---------- events ---------- */
@@ -403,6 +403,41 @@ async function startGame(id, { card = true } = {}) {
   state.mode = "playing"
 }
 
+/* the opening: the station from the ice while HALE retries its call, then down. Any key, click or tap skips. */
+async function intro() {
+  audio.initAudio()
+  ui.title.hide()
+  ui.sheet.close()
+  state.mode = "intro"
+  skyMode = "intro"
+  introAt = clock
+  let skipped = false
+  const skip = (e) => {
+    if (e.type === "keydown" && e.repeat) return
+    skipped = true
+  }
+  addEventListener("keydown", skip)
+  addEventListener("pointerdown", skip)
+  ui.skip(true)
+  const hold = (ms) => new Promise((r) => {
+    const end = performance.now() + ms
+    const tick = () => (skipped || performance.now() >= end ? r() : setTimeout(tick, 50))
+    tick()
+  })
+  await hold(2200)
+  for (const [who, en, tr] of LINES.intro) {
+    if (skipped) break
+    audio.sfx.speak(who)
+    ui.subtitle(who, state.lang === "tr" ? tr : en, 2900)
+    await hold(3400)
+  }
+  removeEventListener("keydown", skip)
+  removeEventListener("pointerdown", skip)
+  ui.skip(false)
+  ui.clearSub()
+  await startGame("p1")
+}
+
 function showTitle() {
   state.mode = "title"
   view3d = "sky"
@@ -424,7 +459,7 @@ function titleMenu() {
   const items = []
   const resumeRoom = save.room && levelById(save.room)
   if (resumeRoom && save.room !== "p1") items.push({ label: ui.t("continue"), sub: L(UI.roomNames[save.room]), run: () => play(() => startGame(save.room)) })
-  items.push({ label: ui.t("newGame"), run: () => play(() => startGame("p1")) })
+  items.push({ label: ui.t("newGame"), run: () => play(intro) })
   items.push({ label: ui.t("chapters"), run: () => ui.sheet.chapters(save.unlocked, (id) => play(() => startGame(id))) })
   items.push({ label: ui.t("settings"), run: () => ui.sheet.settings(onSetting, titleMenu) })
   items.push({ label: ui.t("credits"), run: () => ui.sheet.credits() })
@@ -624,6 +659,7 @@ document.addEventListener("visibilitychange", () => {
 /* ---------- render setup ---------- */
 let view3d = "sky"
 let skyMode = "title"
+let introAt = 0
 function rebuildPost() {
   postGame?.dispose()
   postSky?.dispose()
@@ -649,6 +685,7 @@ let last = performance.now()
 let doorWas = []
 const pending = {}
 let wasGrounded = true
+let airVy = 0
 const fps = { t: 0, n: 0, low: 0 }
 
 function frame(now) {
@@ -715,7 +752,7 @@ function frame(now) {
   } else if (sky) {
     if (hale) hale.root.visible = false
     sky.update(clock, dt)
-    sky.shot(skyMode, clock)
+    sky.shot(skyMode, skyMode === "intro" ? clock - introAt : clock)
     renderer.toneMappingExposure = 1.1
     setGrade()
   }
@@ -775,7 +812,12 @@ const tmpFwd = new THREE.Vector3()
 function sounds(v) {
   // footsteps come from the rigs' feet landing (see boot); landings from the sim
   const b = v.proj ?? v.player
-  if (b.grounded && !wasGrounded) audio.sfx.land()
+  if (b.grounded && !wasGrounded) {
+    audio.sfx.land()
+    // the camera takes a little of a hard landing
+    if (!reduceMotion.matches) cam.st.dipV += Math.max(-1.2, airVy * 0.14)
+  }
+  if (!b.grounded) airVy = b.vy
   wasGrounded = b.grounded
   // doors
   world.doors.forEach((d, i) => {
