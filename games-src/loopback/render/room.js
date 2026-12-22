@@ -3,7 +3,7 @@
 import * as THREE from "three"
 import { materialColor, materialRoughness, mix, positionWorld } from "three/tsl"
 
-import { boxesGeometry, toBox } from "./boxes.js"
+import { boxesGeometry, mergeStatic, toBox } from "./boxes.js"
 import { holoMaterial, shaftMaterial } from "./holo.js"
 import { dressKit } from "./kit.js"
 import { motes } from "./particles.js"
@@ -138,6 +138,8 @@ export function buildRoom(level, { quality, accent }) {
   // ---- dressing -------------------------------------------------------------
   const lampMat = glowMat(th.lamp, 3.2)
   const lamps = []
+  const shaftMat = q >= 1 ? shaftMaterial(th.lamp, q >= 2 ? 0.035 : 0.028) : null
+  if (shaftMat) tickers.push((t) => (shaftMat.uniforms.uTime.value = t))
   const step = 4
   for (let x = B.x0 + step / 2; x < B.x1; x += step)
     for (let z = B.z0 + step / 2; z < B.z1; z += step) {
@@ -149,10 +151,7 @@ export function buildRoom(level, { quality, accent }) {
       add(new THREE.BoxGeometry(1.3, 0.08, 0.4), mats.dark, x, y + 0.03, z)
       if (q >= 1) {
         const hh = Math.min(B.h - 0.2, 4.2)
-        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 1.5, hh, 20, 1, true), shaftMaterial(th.lamp, q >= 2 ? 0.035 : 0.028))
-        shaft.position.set(x, y - hh / 2, z)
-        group.add(shaft)
-        tickers.push((t) => (shaft.material.uniforms.uTime.value = t))
+        add(new THREE.CylinderGeometry(0.45, 1.5, hh, 20, 1, true), shaftMat, x, y - hh / 2, z)
       }
     }
   if (th.flicker && lamps.length) {
@@ -634,6 +633,7 @@ export function buildRoom(level, { quality, accent }) {
     dust?.tick(t)
   }
 
+  mergeStatic(group, new Set([...lamps, ...lasers.flatMap((l) => [l.core, l.glow])]))
   return { group, update, theme: th, solids, lights, lamps }
 }
 

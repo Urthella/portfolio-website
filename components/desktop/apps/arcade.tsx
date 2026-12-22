@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react"
 import { useOS, useT } from "@/components/desktop/os"
 import type { AppProps } from "@/components/desktop/types"
 import { focusRing } from "@/components/desktop/ui"
+import { holdStill } from "@/components/desktop/wallpaper"
 import { useLang } from "@/data/i18n"
 import { GAMES, gameUrl, type Game, type GameId } from "@/data/games"
 import { cn } from "@/lib/utils"
@@ -51,6 +52,7 @@ export default function Arcade({ windowId, args }: AppProps) {
 
   const game = GAMES.find((g) => g.id === playing)
   useEffect(() => setTitle(windowId, game ? game.title : t.title), [game, t.title, setTitle, windowId])
+  useEffect(() => (playing ? holdStill() : undefined), [playing])
 
   useEffect(() => {
     if (!playing) return

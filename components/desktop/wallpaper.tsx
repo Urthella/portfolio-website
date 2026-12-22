@@ -1,9 +1,10 @@
 "use client"
 
-import { motion, useReducedMotion } from "framer-motion"
+import { useReducedMotion } from "framer-motion"
 import { useSyncExternalStore } from "react"
 
 import { usePerf } from "@/hooks/use-perf"
+import { cn } from "@/lib/utils"
 
 type Style = "aurora" | "grid" | "plain"
 
@@ -16,6 +17,18 @@ function read(): Style {
     return v === "grid" || v === "plain" ? v : "aurora"
   } catch {
     return "aurora"
+  }
+}
+
+// A running game holds the aurora still: its drifting 140px blurs, recomposited every frame, cost the game about a third of its frame rate.
+let holds = 0
+/** Freeze the wallpaper's drift until the returned release runs. */
+export function holdStill() {
+  holds++
+  window.dispatchEvent(new Event(EVENT))
+  return () => {
+    holds--
+    window.dispatchEvent(new Event(EVENT))
   }
 }
 
@@ -39,26 +52,26 @@ export function Wallpaper() {
   const style = useSyncExternalStore(subscribe, read, () => "aurora" as const)
   const reduce = useReducedMotion()
   const { lite } = usePerf()
-  const still = reduce || lite
+  const held = useSyncExternalStore(subscribe, () => holds > 0, () => false)
+  const moving = !reduce && !lite
+  // paused, not removed, so the glow resumes from where it stopped instead of snapping home
+  const drift = { animationPlayState: held ? "paused" : "running" } as const
 
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden bg-[#07070a]">
       {style === "aurora" && (
         <>
-          <motion.div
-            className="absolute -left-[10%] -top-[25%] h-[75vmax] w-[75vmax] rounded-full bg-orange-600/25 blur-[140px]"
-            animate={still ? undefined : { x: [0, 80, -40, 0], y: [0, -50, 40, 0] }}
-            transition={{ duration: 30, repeat: Infinity, ease: "easeInOut" }}
+          <div
+            className={cn("absolute -left-[10%] -top-[25%] h-[75vmax] w-[75vmax] rounded-full bg-orange-600/25 blur-[140px]", moving && "aurora-a")}
+            style={drift}
           />
-          <motion.div
-            className="absolute -right-[15%] top-[15%] h-[65vmax] w-[65vmax] rounded-full bg-rose-500/20 blur-[140px]"
-            animate={still ? undefined : { x: [0, -70, 30, 0], y: [0, 50, -30, 0] }}
-            transition={{ duration: 36, repeat: Infinity, ease: "easeInOut" }}
+          <div
+            className={cn("absolute -right-[15%] top-[15%] h-[65vmax] w-[65vmax] rounded-full bg-rose-500/20 blur-[140px]", moving && "aurora-b")}
+            style={drift}
           />
-          <motion.div
-            className="absolute -bottom-[35%] left-[25%] h-[60vmax] w-[60vmax] rounded-full bg-amber-500/15 blur-[140px]"
-            animate={still ? undefined : { x: [0, 50, -50, 0], y: [0, -30, 20, 0] }}
-            transition={{ duration: 42, repeat: Infinity, ease: "easeInOut" }}
+          <div
+            className={cn("absolute -bottom-[35%] left-[25%] h-[60vmax] w-[60vmax] rounded-full bg-amber-500/15 blur-[140px]", moving && "aurora-c")}
+            style={drift}
           />
           <div className="absolute inset-0" style={VIGNETTE} />
         </>
