@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { createWorld } from "../../games-src/loopback/sim/world.js"
+import { createWorld, stepWorld } from "../../games-src/loopback/sim/world.js"
 import { kinds, play } from "./loopback-bot.mjs"
 
 const floor = [-20, -1, -20, 20, 0, 20]
@@ -152,4 +152,18 @@ test("jumping clears a waist-high box that walking cannot", () => {
   const jumper = createWorld(level)
   play(jumper, [["go", 0, -1.2], ["jump", 0, -5], ["go", 0, -5]])
   assert.ok(near(jumper.player.p[2], -5, 0.2), `ended at z ${jumper.player.p[2]}`)
+})
+
+test("letting go of jump early cuts the jump short; holding it reaches full height", () => {
+  const peak = (holdTicks) => {
+    const w = createWorld(base({ port: null }))
+    let top = 0
+    for (let i = 0; i < 90; i++) {
+      stepWorld(w, { x: 0, z: 0, jump: i === 0, jumpHeld: i < holdTicks })
+      top = Math.max(top, w.player.p[1])
+    }
+    return top
+  }
+  assert.ok(peak(90) > 1.05, `held: ${peak(90).toFixed(2)} m`)
+  assert.ok(peak(4) < 0.75, `tapped: ${peak(4).toFixed(2)} m`)
 })

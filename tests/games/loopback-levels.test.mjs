@@ -4,6 +4,7 @@ import { test } from "node:test"
 
 import { LEVELS, levelById } from "../../games-src/loopback/sim/levels.js"
 import { createWorld } from "../../games-src/loopback/sim/world.js"
+import { LINES } from "../../games-src/loopback/story/text.js"
 import { kinds, play } from "./loopback-bot.mjs"
 
 const SOLUTIONS = {
@@ -87,4 +88,12 @@ test("one echo is not enough to cross the crossfire gates", () => {
   ])
   assert.ok(!w.done)
   assert.ok(kinds(ev).includes("death"))
+})
+
+test("every room has a hint in both languages and a spot for HALE to point at", () => {
+  for (const level of LEVELS) {
+    const [line] = LINES[`hint_${level.id}`] ?? []
+    assert.ok(line?.[1] && line?.[2], `${level.id} has no hint`)
+    assert.equal(level.hintAt?.length, 3, `${level.id} has no hintAt`)
+  }
 })

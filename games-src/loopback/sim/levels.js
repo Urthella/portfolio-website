@@ -77,7 +77,7 @@ function room(id, fn) {
 export const LEVELS = [
   // PROLOGUE --------------------------------------------------------------
   room("p1", (L, s) => {
-    Object.assign(L, { chapter: 0, theme: "medbay", spawn: [0, 0, 0.3], port: null })
+    Object.assign(L, { chapter: 0, theme: "medbay", spawn: [0, 0, 0.3], port: null, hintAt: [0, 0, -11.5] })
     L.bounds = shell(s, -4, -14, 4, 5, 3.6, [{ side: "n", c: 0 }])
     s.push([-0.8, 0, 1.0, 0.8, 1.3, 2, "pod"])
     s.push([-4, 0, -6.6, 2.4, 0.6, -6, "crate"])
@@ -94,7 +94,7 @@ export const LEVELS = [
   }),
 
   room("p2", (L, s) => {
-    Object.assign(L, { chapter: 0, theme: "lab", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 1, takeMax: 12 })
+    Object.assign(L, { chapter: 0, theme: "lab", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 1, takeMax: 12, hintAt: [-3.5, 0, -4] })
     L.bounds = shell(s, -6, -12, 6, 5, 4, [{ side: "n", c: 0 }])
     partition(s, -7, -6, 6, 4, [{ c: 3 }])
     L.plates.push({ id: "p1", at: [-3.5, 0, -4] })
@@ -110,7 +110,7 @@ export const LEVELS = [
 
   // CHAPTER 1: ECHOES ------------------------------------------------------
   room("c1a", (L, s) => {
-    Object.assign(L, { chapter: 1, theme: "habitat", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 2, takeMax: 12 })
+    Object.assign(L, { chapter: 1, theme: "habitat", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 2, takeMax: 12, hintAt: [6.25, 1.4, -8] })
     L.bounds = shell(s, -8, -14, 8, 5, 4.5, [{ side: "n", c: 0 }])
     s.push([4.5, 0, -9.5, 8, 1.4, -6.5, "metal"])
     s.push([2.8, 0, -8.6, 3.8, 0.7, -7.4, "crate"])
@@ -122,7 +122,7 @@ export const LEVELS = [
   }),
 
   room("c1b", (L, s) => {
-    Object.assign(L, { chapter: 1, theme: "airlock", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 2, takeMax: 12 })
+    Object.assign(L, { chapter: 1, theme: "airlock", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 2, takeMax: 12, hintAt: [3.5, 0, -10] })
     L.bounds = shell(s, -5, -20, 5, 5, 4, [{ side: "n", c: 0 }])
     partition(s, -7, -5, 5, 4, [{ c: 0 }])
     partition(s, -13, -5, 5, 4, [{ c: 0 }])
@@ -134,7 +134,7 @@ export const LEVELS = [
   }),
 
   room("c1c", (L, s) => {
-    Object.assign(L, { chapter: 1, theme: "hydro", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 2, takeMax: 12 })
+    Object.assign(L, { chapter: 1, theme: "hydro", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 2, takeMax: 12, hintAt: [-4, 0, -5] })
     L.bounds = shell(s, -7, -16, 7, 5, 8, [{ side: "n", c: 0, y: 4 }])
     s.push([-7, 3.6, -16, 7, 4, -10, "grate"])
     s.push([-7, 4, -10.12, 3, 5, -9.98, "rail"], [5, 4, -10.12, 7, 5, -9.98, "rail"])
@@ -150,7 +150,7 @@ export const LEVELS = [
 
   // CHAPTER 2: INTERFERENCE -------------------------------------------------
   room("c2a", (L, s) => {
-    Object.assign(L, { chapter: 2, theme: "optics", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 1, takeMax: 12 })
+    Object.assign(L, { chapter: 2, theme: "optics", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 1, takeMax: 12, hintAt: [-3.4, 0, -8] })
     L.bounds = shell(s, -4, -24, 4, 5, 4, [{ side: "n", c: 0 }])
     L.lasers.push(...curtain("a", -4, 4, -8), ...curtain("b", 4, -4, -16))
     L.terminals.push({ id: "t1", at: console_(s, -3.7, -20, [1, 0]), log: "optics" })
@@ -159,7 +159,7 @@ export const LEVELS = [
   }),
 
   room("c2b", (L, s) => {
-    Object.assign(L, { chapter: 2, theme: "vault", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 1, takeMax: 10 })
+    Object.assign(L, { chapter: 2, theme: "vault", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 1, takeMax: 10, hintAt: [0, 0, -7.6] })
     L.bounds = shell(s, -6, -18, 6, 5, 5, [{ side: "n", c: -4 }])
     partition(s, -6, -6, 6, 5, [{ c: 0, w: 2.4, h: 3 }])
     s.push([3.6, 0, -9.2, 5.6, 1.4, -7.6, "crate"], [-0.8, 0, -16.8, 0.8, 1.6, -15.2, "crate"], [3.8, 0, -17.6, 5.8, 2.4, -16, "crate"])
@@ -170,7 +170,7 @@ export const LEVELS = [
   }),
 
   room("c2c", (L, s) => {
-    Object.assign(L, { chapter: 2, theme: "crossfire", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 2, takeMax: 12 })
+    Object.assign(L, { chapter: 2, theme: "crossfire", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 2, takeMax: 12, hintAt: [-4, 0, -12.5] })
     L.bounds = shell(s, -6, -24, 6, 5, 5, [{ side: "n", c: 0 }])
     partition(s, -8, -6, 6, 5, [{ c: 0, w: 2.4, h: 3 }])
     partition(s, -17, -6, 6, 5, [{ c: 0, w: 2.4, h: 3 }])
@@ -184,7 +184,7 @@ export const LEVELS = [
 
   // CHAPTER 3: FEEDBACK --------------------------------------------------------
   room("c3a", (L, s) => {
-    Object.assign(L, { chapter: 3, theme: "antechamber", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 3, takeMax: 16 })
+    Object.assign(L, { chapter: 3, theme: "antechamber", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 3, takeMax: 16, hintAt: [4, 0, -12.5] })
     L.bounds = shell(s, -9, -18, 9, 5, 7, [{ side: "n", c: 0 }])
     s.push([-3, 2.8, -14, 3, 3.2, -11, "metal"])
     s.push([-3, 0, -14, -2.6, 2.8, -13.6, "metal"], [2.6, 0, -14, 3, 2.8, -13.6, "metal"], [-3, 0, -11.4, -2.6, 2.8, -11, "metal"])
@@ -201,7 +201,7 @@ export const LEVELS = [
   }),
 
   room("c3b", (L, s) => {
-    Object.assign(L, { chapter: 3, theme: "well", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 3, takeMax: 14, killY: -4 })
+    Object.assign(L, { chapter: 3, theme: "well", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 3, takeMax: 14, killY: -4, hintAt: [-6, 0, -4] })
     L.bounds = { x0: -8, z0: -24, x1: 8, z1: 5, h: 7 }
     // the floor is split by the well: south part, north part
     s.push([-8.5, -0.5, -7, 8.5, 0, 5.5, "floor"], [-8.5, -0.5, -24.5, 8.5, 0, -13, "floor"])
@@ -222,7 +222,7 @@ export const LEVELS = [
 
   // FINALE ------------------------------------------------------------------------
   room("fin", (L, s) => {
-    Object.assign(L, { chapter: 4, theme: "core", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 3, takeMax: 16 })
+    Object.assign(L, { chapter: 4, theme: "core", spawn: [0, 0, 1], port: [0, 0, -1], maxEchoes: 3, takeMax: 16, hintAt: [0, 0, -11] })
     L.bounds = shell(s, -10, -24, 10, 5, 12, [{ side: "s", c: 7, w: 2.4, h: 3 }])
     // the core's chamber, opened from the south
     wallRun(s, "x", -11.2, -10.8, -3.4, 3.4, 0, 6, [{ c: 0 }])

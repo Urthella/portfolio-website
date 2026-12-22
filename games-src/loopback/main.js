@@ -5,6 +5,8 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js"
 import * as audio from "./audio/audio.js"
 import { makeInput } from "./input.js"
 import { makeActors } from "./render/actors.js"
+import { makeHale } from "./render/hale.js"
+import { makePaths } from "./render/paths.js"
 import { makeCamera } from "./render/camera.js"
 import { fogNode, grade, makePost, setAtmosphere } from "./render/post.js"
 import { buildRoom } from "./render/room.js"
@@ -13,6 +15,7 @@ import { surfaces } from "./render/textures.js"
 import { LEVELS, levelById } from "./sim/levels.js"
 import { createWorld, echoFrame, stepWorld, TICK } from "./sim/world.js"
 import { makeDirector } from "./story/director.js"
+import { hintClock } from "./story/hints.js"
 import { ENDINGS, LOGS, UI } from "./story/text.js"
 import { makeUI } from "./ui/ui.js"
 
@@ -116,6 +119,9 @@ let sky = null
 let postGame = null
 let postSky = null
 let actors = null
+let paths = null
+let hale = null
+let hints = hintClock()
 let room = null
 let level = null
 let world = null
@@ -166,6 +172,8 @@ function loadLevel(id) {
   director.reset()
   level = levelById(id)
   world = createWorld(level)
+  hints = hintClock()
+  hale.reset()
   room = buildRoom(level, { quality, accent })
   scene.add(room.group)
   const th = room.theme
@@ -263,6 +271,7 @@ function onEvents(ev) {
         break
       case "restart":
       case "clear":
+        if (e.type === "clear") hints.fail() // wiping every echo means the plan did not work
         audio.sfx.rewind()
         fx.rewind = 0.6
         cam.st.snap = true
@@ -274,6 +283,7 @@ function onEvents(ev) {
         cam.st.snap = true
         if (!reduceMotion.matches) cam.st.shake = 1
         director.bark(`death_${e.cause}`)
+        hints.fail()
         break
       case "takeLost":
         if (e.cause === "drone" || e.cause === "fall") {
@@ -281,12 +291,14 @@ function onEvents(ev) {
           fx.rewind = 0.8
           cam.st.snap = true
           director.bark(`takeLost_${e.cause}`)
+          hints.fail()
         }
         break
       case "paradox":
         audio.sfx.paradox()
         actors.paradox(e.echo)
         director.bark("paradox")
+        hints.fail()
         break
       case "derez":
         audio.sfx.derez()
@@ -323,7 +335,10 @@ function onEvents(ev) {
     }
   }
 }
-director.onLine((key) => actors?.summon(key))
+director.onLine((key, who) => {
+  actors?.summon(key)
+  if (who === "H") hale?.talk()
+})
 
 /* ---------- flow ---------- */
 const read = new Set(save.read ?? [])
@@ -562,7 +577,9 @@ for (const b of ui.touch.el.querySelectorAll("[data-b]")) {
     e.preventDefault()
     t0 = performance.now()
     if (b.dataset.b !== "restart") input.press(b.dataset.b)
+    if (b.dataset.b === "jump") input.hold("TouchJump", true)
   })
+  if (b.dataset.b === "jump") for (const ev of ["pointerup", "pointercancel", "pointerleave"]) b.addEventListener(ev, () => input.hold("TouchJump", false))
   if (b.dataset.b === "restart") b.addEventListener("pointerup", () => input.press(performance.now() - t0 > 800 ? "clear" : "restart"))
 }
 ui.touch.el.querySelector(".pause").addEventListener("click", () => pause())
@@ -638,13 +655,17 @@ function frame(now) {
     let steps = 0
     while (acc >= TICK && steps < 8 && state.mode === "playing") {
       prev = snapshot()
-      const ev = stepWorld(world, { x, z, ...pending })
+      const ev = stepWorld(world, { x, z, jumpHeld: inp.jumpHeld, ...pending })
       for (const k in pending) delete pending[k]
       acc -= TICK
       steps++
       onEvents(ev)
     }
     if (steps === 8) acc = 0
+    if (hints.tick(dt, director.busy())) {
+      director.play(`hint_${level.id}`, { once: false })
+      hale.guide(level.hintAt)
+    }
     if (inp.pause) pause()
     monitor(dt)
   } else {
@@ -657,23 +678,28 @@ function frame(now) {
     const v = view(state.mode === "playing" ? acc / TICK : 1)
     attend(v.player)
     actors.update(v, dt, clock)
+    paths.update(world)
     room.update(liveView(), dt, clock)
     const focus = v.proj ?? v.player
     const boxes = [...world.statics, ...world.doors.map((d) => d.box), ...world.lifts.map((l) => l.box)]
     cam.update(focus.p, dt, boxes)
+    hale.root.visible = true
+    hale.update(dt, clock, focus.p, cam.st.yaw, v.player.look)
     actors.player.root.visible = v.proj || cam.st.cur > 0.75
     sounds(v)
     ui.hud.update({
       max: world.maxEchoes,
-      echoes: world.echoes.map((e) => e.alive),
+      tracks: world.echoes.map((e) => ({ len: e.frames.length / world.takeTicks, alive: e.alive, marks: plateMarks(e.frames) })),
       recording: world.mode === "recording",
       loopT: world.loopT * TICK,
+      loopK: world.loopT / world.takeTicks,
       takeK: world.take ? (world.take.length - 1) / world.takeTicks : 0,
       takeLeft: world.take ? (world.takeTicks - world.take.length + 1) * TICK : 0,
       holdQ: inp.holdingQ,
       prompt: state.mode === "playing" ? world.prompt : null,
     })
   } else if (sky) {
+    if (hale) hale.root.visible = false
     sky.update(clock, dt)
     sky.shot(skyMode, clock)
     renderer.toneMappingExposure = 1.1
@@ -685,6 +711,21 @@ function frame(now) {
   grade.uRewind.value = fx.rewind
   grade.uHit.value = fx.hit
   ;(view3d === "game" && world && room ? postGame : postSky).render()
+}
+
+const marks = new WeakMap()
+/** Where along the take limit an echo steps onto a plate (fractions), for the loop timeline. */
+function plateMarks(frames) {
+  if (marks.has(frames)) return marks.get(frames)
+  const out = []
+  let was = false
+  frames.forEach((f, i) => {
+    const on = world.plates.some((p) => Math.abs(f[0] - p.at[0]) <= p.size / 2 && Math.abs(f[2] - p.at[2]) <= p.size / 2 && Math.abs(f[1] - p.at[1]) < 0.3)
+    if (on && !was) out.push(i / world.takeTicks)
+    was = on
+  })
+  marks.set(frames, out)
+  return out
 }
 
 function liveView() {
@@ -783,6 +824,8 @@ async function boot() {
   ui.loading.set(0.55)
   await wait(30)
   actors = makeActors(scene, quality)
+  paths = makePaths(scene)
+  hale = makeHale(scene)
   actors.setAccent(accent)
   // the feet of whoever you control make the sound, when they actually touch down
   const step = (who) => (_, speed) => {

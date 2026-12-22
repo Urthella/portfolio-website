@@ -16,6 +16,7 @@ const G = 22
 const JUMP_V = Math.sqrt(2 * G * 1.15)
 const COYOTE = 0.12
 const BUFFER = 0.12
+const CUT = 3 // gravity multiplier while rising after jump is let go: a tap is a hop, a hold a full jump
 const PORT_R = 0.9
 const CATCH = 0.45 // seconds a drone needs to see you before it calls it
 
@@ -144,7 +145,8 @@ function stepBody(b, input, solids) {
     b.coyote = 0
     jumped = true
   }
-  b.v[1] -= G * dt
+  // jumpHeld absent means held, so scripted inputs that only press jump still get full jumps
+  b.v[1] -= G * dt * (!jumped && b.v[1] > 0 && input.jumpHeld === false ? CUT : 1)
   const r = moveBody(b.p, b.v, dt, solids, b.grounded && !jumped)
   b.p = r.p
   b.v = r.v

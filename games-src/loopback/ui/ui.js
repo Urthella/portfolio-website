@@ -45,8 +45,7 @@ export function makeUI(state) {
   const hud = el(`
     <div id="hud" class="layer off">
       <div class="where mono"><span class="ch"></span><b class="rm"></b></div>
-      <div class="loopclock mono"></div>
-      <div class="slots mono"><span class="lbl"></span></div>
+      <div class="tl mono"><div class="head"><span class="lbl"></span><span class="time"></span></div><div class="lane"><div class="rows"></div><i class="ph"></i></div></div>
       <div class="rec mono" role="status"><span class="dot"></span><span class="lbl"></span><span class="track"><i></i></span><span class="time"></span></div>
       <div class="hold mono"><span data-t="clearHint"></span><div class="track"><i></i></div></div>
       <div class="prompt"><span class="key"></span><span class="txt"></span></div>
@@ -242,8 +241,11 @@ export function makeUI(state) {
   const H = {
     ch: $(".ch", hud),
     rm: $(".rm", hud),
-    clock: $(".loopclock", hud),
-    slots: $(".slots", hud),
+    tl: $(".tl", hud),
+    tlLbl: $(".tl .lbl", hud),
+    tlTime: $(".tl .time", hud),
+    tlRows: $(".tl .rows", hud),
+    ph: $(".tl .ph", hud),
     rec: $(".rec", hud),
     recBar: $(".rec .track i", hud),
     recTime: $(".rec .time", hud),
@@ -255,21 +257,34 @@ export function makeUI(state) {
     pTxt: $(".prompt .txt", hud),
     subs: $(".subs", subsLayer),
   }
-  let slotSig = ""
+  // the loop timeline: one lane per port slot, a lane's bar is its take, the line is now
+  let tlSig = ""
+  let tlBars = []
   function hudUpdate(v) {
-    const sig = `${v.max}|${v.echoes.join(",")}|${v.recording}`
-    if (sig !== slotSig) {
-      slotSig = sig
-      H.slots.innerHTML = v.max
-        ? `<span>${t("echoes")}</span>` +
-          Array.from({ length: v.max }, (_, i) => {
-            const e = v.echoes[i]
-            const cls = e === undefined ? (i === v.echoes.length && v.recording ? "next" : "") : e ? "full" : "broken"
-            return `<span class="slot ${cls}"></span>`
-          }).join("")
-        : ""
+    const tracks = v.recording ? [...v.tracks, { len: v.takeK, alive: true, marks: [], rec: true }] : v.tracks
+    const sig = `${v.max}|${tracks.map((k) => `${k.alive}${k.rec ? "r" : ""}${k.marks.length}`).join(",")}`
+    if (sig !== tlSig) {
+      tlSig = sig
+      H.tl.classList.toggle("on", v.max > 0)
+      H.tlLbl.textContent = t("echoes")
+      H.tlRows.innerHTML = Array.from({ length: v.max }, (_, i) => {
+        const k = tracks[i]
+        const cls = !k ? "empty" : k.rec ? "live" : k.alive ? "" : "broken"
+        const marks = (k?.marks ?? []).map((m) => `<em style="left:${(m * 100).toFixed(1)}%"></em>`).join("")
+        return `<div class="trk ${cls}"><b>${i + 1}</b><span class="bar"><i class="len"></i><i class="past"></i>${marks}</span></div>`
+      }).join("")
+      tlBars = [...H.tlRows.querySelectorAll(".bar")].map((b) => [b.children[0], b.children[1]])
     }
-    H.clock.textContent = v.max ? `${t("loop")} ${v.loopT.toFixed(1)}s` : ""
+    if (v.max) {
+      const now = Math.min(1, v.loopK)
+      tracks.forEach((k, i) => {
+        if (!tlBars[i]) return
+        tlBars[i][0].style.transform = `scaleX(${k.len})`
+        tlBars[i][1].style.transform = `scaleX(${k.rec ? k.len : Math.min(now, k.len)})`
+      })
+      H.ph.style.left = `${now * 100}%`
+      H.tlTime.textContent = `${v.loopT.toFixed(1)}s`
+    }
     H.rec.classList.toggle("on", v.recording)
     if (v.recording) {
       H.recLbl.textContent = t("take").toUpperCase()

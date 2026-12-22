@@ -91,6 +91,18 @@ export const LINES = {
     ["H", "If you take the lift, I will keep you. I will wake you tomorrow and we will try again.", "Asansöre binersen seni saklarım. Yarın seni yine uyandırırım ve yeniden deneriz."],
   ],
   fin_inside: [["D", "Thank you for waking me, HALE.", "Beni uyandırdığın için teşekkürler HALE."]],
+  // hints, offered after a streak of failures or a long time stuck (story/hints.js)
+  hint_p1: [["H", "Step on the plate, then run. The door gives you three seconds.", "Plakaya bas, sonra koş. Kapı sana üç saniye veriyor."]],
+  hint_p2: [["H", "Start a take on the ring, walk the projection onto the plate and end the take there. Your echo will hold the door for you.", "Halkada bir kayıt başlat, yansımanı plakaya götür ve kaydı orada bitir. Yankın kapıyı senin için açık tutar."]],
+  hint_c1a: [["H", "Two plates, two echoes. The second plate is up on the shelf to the east: jump onto the crate, then onto the shelf.", "İki plaka, iki yankı. İkinci plaka doğudaki rafın üstünde: önce kasaya, sonra rafa zıpla."]],
+  hint_c1b: [["H", "The far plate is behind the first door. Record the echo for the near plate first; the next one can walk through behind it, in step.", "Uzaktaki plaka ilk kapının arkasında. Önce yakın plakanın yankısını kaydet; sonraki yankı onun açtığı kapıdan, aynı anda geçebilir."]],
+  hint_c1c: [["H", "The lift climbs only while its plate is held. Let that echo wait a few seconds before stepping on, so you reach the lift first. The plate under the grate opens the exit.", "Asansör ancak plakası basılıyken yükselir. O yankı plakaya basmadan önce birkaç saniye beklesin ki sen asansöre yetişebilesin. Izgaranın altındaki plaka çıkışı açar."]],
+  hint_c2a: [["H", "A beam stops at the first thing made of light. Stand your echo in each curtain, near where the beams start, and follow it through.", "Işın, ışıktan yapılmış ilk şeyde durur. Yankını her perdede ışınların başladığı yere yakın durdur ve onun peşinden geç."]],
+  hint_c2b: [["H", "The drone studies an echo before anything else. Leave one standing in plain view in the doorway, and walk past while it looks.", "Drone her şeyden önce yankıyı inceler. Kapı aralığında açıkta bir yankı bırak, o bakarken yanından geç."]],
+  hint_c2c: [["H", "The plate switches the gates off, but the drone guards it. It needs time with each echo: one buys you three seconds, two buy you six. Send both to the plate.", "Plaka kapılardaki ışınları kapatır ama drone onu bekliyor. Drone her yankıya zaman ayırır: biri sana üç saniye kazandırır, ikisi altı. İkisini de plakaya gönder."]],
+  hint_c3a: [["H", "Three plates, three echoes. The lift to the high plate runs on its own: step on, ride up, step across.", "Üç plaka, üç yankı. Yüksekteki plakaya çıkan asansör kendi kendine çalışır: bin, yukarı çık, karşıya geç."]],
+  hint_c3b: [["H", "The bridge rises from the well only while its plate is held. Put an echo there first; the next can cross to the far plate by the exit. Let the patrol drone stop to study it.", "Köprü ancak plakası basılıyken kuyudan yükselir. Önce oraya bir yankı koy; sonraki köprüden geçip çıkıştaki uzak plakaya gidebilir. Devriye drone'u onu incelemek için dursun."]],
+  hint_fin: [["H", "Each of the core's plates needs an echo: the west ledge from the crate, the east platform by its lift, the floor plate behind the chamber. Then you choose.", "Çekirdeğin her plakasına bir yankı lazım: batıdaki çıkıntıya kasadan, doğudaki platforma asansörle, odanın arkasındaki zemin plakasına yürüyerek. Sonra sen seçersin."]],
 }
 
 // Short barks for events (one picked at random).
@@ -211,7 +223,6 @@ export const UI = {
   close: { en: "Close", tr: "Kapat" },
   echoes: { en: "Echoes", tr: "Yankılar" },
   take: { en: "Take", tr: "Kayıt" },
-  loop: { en: "Loop", tr: "Döngü" },
   restartHint: { en: "Restart loop", tr: "Döngüyü yeniden başlat" },
   clearHint: { en: "Hold to erase echoes", tr: "Yankıları silmek için basılı tut" },
   controls: { en: "Controls", tr: "Kontroller" },
