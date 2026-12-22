@@ -2,9 +2,11 @@
 // earlier attempts. Bodies come from the simulation; this only draws them.
 import * as THREE from "three"
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js"
+import { uniform } from "three/tsl"
 
 import { holoMaterial, HOLO } from "./holo.js"
 import { animate, makeRig } from "./rig.js"
+import { suitMaterial } from "./suit.js"
 import { surfaces } from "./textures.js"
 
 // crew loops: which line summons them and where they walk
@@ -23,7 +25,10 @@ const STATUES = [
 
 export function makeActors(scene, quality) {
   const S = surfaces(quality)
+  const accent = uniform(new THREE.Color(0xff5a1f))
+  const cell = quality === "low" ? 0.017 : 0.011
   const suit = {
+    body: suitMaterial(S.weave.map, accent),
     suit: new THREE.MeshStandardMaterial({ color: 0xb9bfc6, roughness: 0.68, metalness: 0.05, map: S.weave.map, normalMap: S.weave.normalMap, normalScale: new THREE.Vector2(0.4, 0.4) }),
     dark: new THREE.MeshStandardMaterial({ color: 0x2a3038, roughness: 0.45, metalness: 0.6 }),
     accent: new THREE.MeshStandardMaterial({ color: 0xff5a1f, roughness: 0.5, metalness: 0.1 }),
@@ -33,18 +38,18 @@ export function makeActors(scene, quality) {
   const group = new THREE.Group()
   scene.add(group)
 
-  const player = makeRig(suit)
+  const player = makeRig(suit, { withHose: true, cell })
   group.add(player.root)
 
   const projMat = holoMaterial(HOLO.proj)
-  const proj = makeRig(suit)
+  const proj = makeRig(suit, { withHose: true, cell })
   proj.wear(projMat)
   proj.root.visible = false
   group.add(proj.root)
 
   const echoMats = [0, 1, 2].map(() => holoMaterial(HOLO.echo, 0.85))
   const echoes = echoMats.map((m) => {
-    const r = makeRig(suit)
+    const r = makeRig(suit, { withHose: true, cell })
     r.wear(m)
     r.root.visible = false
     group.add(r.root)
@@ -52,7 +57,7 @@ export function makeActors(scene, quality) {
   })
 
   const phantomMat = holoMaterial(HOLO.phantom, 0.8)
-  const phantom = makeRig(suit)
+  const phantom = makeRig(suit, { cell })
   phantom.wear(phantomMat)
   phantom.root.visible = false
   group.add(phantom.root)
@@ -63,36 +68,48 @@ export function makeActors(scene, quality) {
 
   function setAccent(hex) {
     suit.accent.color.set(hex)
+    accent.value.set(hex)
   }
 
   function setLevel(level) {
     if (statues) {
       group.remove(statues)
-      statues.geometry.dispose()
+      for (const m of statues.children) m.geometry.dispose()
       statues = null
     }
     walk = null
     phantom.root.visible = false
     if (level.id !== "c3a") return
-    // one merged mesh for all of them: a dozen rigs would cost hundreds of draw calls
-    const geos = []
+    // frozen poses baked into two merged meshes (bodies, gear): a dozen live rigs would cost hundreds of draws
+    const bodies = []
+    const gear = []
+    const r = makeRig(suit, { cell })
+    const v = new THREE.Vector3()
     for (const [x, z, yaw] of STATUES) {
-      const r = makeRig(suit)
-      r.root.position.set(x, 0, z)
-      r.root.rotation.y = yaw
-      animate(r, { speed: 0, grounded: true, vy: 0, t: x * 3 + z }, 1)
-      r.L.sh.rotation.x = -0.2 + Math.sin(x * z) * 0.5
-      r.R.sh.rotation.x = 0.1 + Math.cos(x + z) * 0.6
-      r.head.rotation.x = 0.3
+      r.st.init = false
+      animate(r, { p: [x, 0, z], yaw, grounded: true }, 1 / 60, x * 3 + z)
+      r.bones.upperArmL.rotation.x = -0.2 + Math.sin(x * z) * 0.5
+      r.bones.upperArmR.rotation.x = 0.1 + Math.cos(x + z) * 0.6
+      r.bones.head.rotation.x = 0.3
       r.root.updateMatrixWorld(true)
-      for (const m of r.meshes) {
-        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()
-        for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal") g.deleteAttribute(k)
-        g.applyMatrix4(m.matrixWorld)
-        geos.push(g)
+      const g = new THREE.BufferGeometry()
+      const src = r.body.geometry.attributes.position
+      const pos = new Float32Array(src.count * 3)
+      for (let i = 0; i < src.count; i++) {
+        r.body.applyBoneTransform(i, v.fromBufferAttribute(src, i)).applyMatrix4(r.body.matrixWorld).toArray(pos, i * 3)
+      }
+      g.setAttribute("position", new THREE.BufferAttribute(pos, 3))
+      g.setIndex(r.body.geometry.index)
+      g.computeVertexNormals()
+      bodies.push(g)
+      for (const m of r.parts) {
+        const pg = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()
+        for (const k of Object.keys(pg.attributes)) if (k !== "position" && k !== "normal") pg.deleteAttribute(k)
+        gear.push(pg.applyMatrix4(m.matrixWorld))
       }
     }
-    statues = new THREE.Mesh(mergeGeometries(geos), statueMat)
+    statues = new THREE.Group()
+    statues.add(new THREE.Mesh(mergeGeometries(bodies), statueMat), new THREE.Mesh(mergeGeometries(gear), statueMat))
     group.add(statues)
   }
 
@@ -113,16 +130,10 @@ export function makeActors(scene, quality) {
   function update(v, dt, t) {
     for (const m of [projMat, phantomMat, statueMat, ...echoMats]) m.uniforms.uTime.value = t
     // Defne
-    player.root.position.set(...v.player.p)
-    player.root.rotation.y = v.player.yaw
-    animate(player, { speed: v.player.speed, grounded: v.player.grounded, vy: v.player.vy, t }, dt)
+    animate(player, v.player, dt, t)
     // projection
     proj.root.visible = !!v.proj
-    if (v.proj) {
-      proj.root.position.set(...v.proj.p)
-      proj.root.rotation.y = v.proj.yaw
-      animate(proj, { speed: v.proj.speed, grounded: v.proj.grounded, vy: v.proj.vy, t }, dt)
-    }
+    if (v.proj) animate(proj, v.proj, dt, t)
     // echoes
     echoes.forEach((r, i) => {
       const e = v.echoes[i]
@@ -130,18 +141,15 @@ export function makeActors(scene, quality) {
       echoMats[i].uniforms.uGlitch.value = glitch[i] + (e?.scanned ? 0.5 + 0.5 * Math.sin(t * 30) : 0)
       r.root.visible = !!e || glitch[i] > 0
       if (!e) return
-      r.root.position.set(e.p[0], e.p[1], e.p[2])
-      r.root.rotation.y = e.yaw
-      animate(r, { speed: e.speed, grounded: e.grounded, vy: 0, t }, dt)
+      animate(r, e, dt, t)
     })
     // a crew loop
     if (walk) {
       walk.t += dt
       const k = Math.min(1, (walk.t * 1.1) / walk.len)
       const [a, b] = walk.path
-      phantom.root.position.set(a[0] + (b[0] - a[0]) * k, walk.y, a[1] + (b[1] - a[1]) * k)
-      phantom.root.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1])
-      animate(phantom, { speed: k < 1 ? 1.1 : 0, grounded: true, vy: 0, t }, dt)
+      const p = [a[0] + (b[0] - a[0]) * k, walk.y, a[1] + (b[1] - a[1]) * k]
+      animate(phantom, { p, yaw: Math.atan2(b[0] - a[0], b[1] - a[1]), grounded: true }, dt, t)
       const fade = Math.min(1, walk.t / 0.8) * (k < 1 ? 1 : Math.max(0, 1 - (walk.t - walk.len / 1.1) / 1.2))
       phantomMat.uniforms.uOpacity.value = 0.8 * fade
       if (fade <= 0 && k >= 1) {
@@ -151,5 +159,5 @@ export function makeActors(scene, quality) {
     }
   }
 
-  return { group, update, setLevel, summon, paradox, setAccent, player }
+  return { group, update, setLevel, summon, paradox, setAccent, player, proj }
 }

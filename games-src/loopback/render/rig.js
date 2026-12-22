@@ -1,146 +1,516 @@
-// Defne: a cold-weather research suit built from primitives, animated by hand (no clips, no files).
+// Defne in motion: one skinned body on a skeleton, animated by procedure rather than clips. Feet plant
+// in the world and stay put while the body passes over them; legs and arms reach with two-bone IK; the
+// body leans into speed and turns; the pack and the helmet hose lag behind on springs.
 import * as THREE from "three"
 
-const cap = (r, len, seg = 10) => new THREE.CapsuleGeometry(r, Math.max(0.001, len - 2 * r), 4, seg)
+import { BONE_INDEX, BONES, bodyGeometry } from "./body.js"
 
-function rounded(w, h, d, r = 0.04) {
-  const shape = new THREE.Shape()
+const V = () => new THREE.Vector3()
+const UP = new THREE.Vector3(0, 1, 0)
+const FWD = new THREE.Vector3(0, 0, 1)
+const BACK = new THREE.Vector3(0, 0, -1)
+const TAU = Math.PI * 2
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
+const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt))
+const smooth = (u) => u * u * (3 - 2 * u)
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+const rest = (name) => new THREE.Vector3(...BONES[BONE_INDEX[name]].rest)
+
+/** A critically damped spring { x, v } pulled towards target with stiffness k. */
+function spring(s, target, k, dt) {
+  s.v += (k * (target - s.x) - 2 * Math.sqrt(k) * s.v) * dt
+  s.x += s.v * dt
+}
+
+/* ---------- aiming bones ---------- */
+const _m = new THREE.Matrix4()
+const _fx = V()
+const _fy = V()
+const _fz = V()
+/** The rotation whose Y axis is dir and whose Z axis leans towards pole. */
+function frame(dir, pole, out) {
+  _fy.copy(dir).normalize()
+  _fz.copy(pole).addScaledVector(_fy, -pole.dot(_fy))
+  if (_fz.lengthSq() < 1e-8) _fz.set(0, 0, 1).addScaledVector(_fy, -_fy.z)
+  _fz.normalize()
+  _fx.crossVectors(_fy, _fz)
+  return out.setFromRotationMatrix(_m.makeBasis(_fx, _fy, _fz))
+}
+// Bones rest with no rotation, so a bone's world rotation is whatever carries its rest frame onto the new one.
+const restFrame = (dir, pole) => frame(dir, pole, new THREE.Quaternion()).invert()
+const aim = (restInv, dir, pole, out) => frame(dir, pole, out).multiply(restInv)
+
+const _s1 = V()
+const _s2 = V()
+/** Two-bone IK: root a, bone lengths l1 and l2, target t, bending towards pole. Writes the middle joint. */
+export function solveTwoBone(a, l1, l2, t, pole, out) {
+  const d = _s1.subVectors(t, a)
+  const dist = clamp(d.length(), Math.abs(l1 - l2) + 1e-4, l1 + l2 - 1e-4)
+  d.normalize()
+  const cos = clamp((l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist), -1, 1)
+  const side = _s2.copy(pole).addScaledVector(d, -pole.dot(d))
+  if (side.lengthSq() < 1e-8) side.set(0, 0, 1)
+  side.normalize()
+  return out.copy(a).addScaledVector(d, l1 * cos).addScaledVector(side, l1 * Math.sqrt(1 - cos * cos))
+}
+
+/* ---------- proportions, from the skeleton ---------- */
+const LEG = { l1: rest("thighL").distanceTo(rest("shinL")), l2: rest("shinL").distanceTo(rest("footL")), ankle: rest("footL").y }
+const ARM = { l1: rest("upperArmL").distanceTo(rest("forearmL")), l2: rest("forearmL").distanceTo(rest("handL")) }
+const LIMB_REST = Object.fromEntries(
+  ["L", "R"].map((s) => [
+    s,
+    {
+      thigh: restFrame(rest(`shin${s}`).sub(rest(`thigh${s}`)), FWD),
+      shin: restFrame(rest(`foot${s}`).sub(rest(`shin${s}`)), FWD),
+      upper: restFrame(rest(`forearm${s}`).sub(rest(`upperArm${s}`)), BACK),
+      fore: restFrame(rest(`hand${s}`).sub(rest(`forearm${s}`)), BACK),
+    },
+  ]),
+)
+const HIP_Y = 0.92 // a touch under the rest height, so standing knees are soft, not locked
+
+/* ---------- gear ---------- */
+function rounded(w, h, d, r) {
+  const s = new THREE.Shape()
   const x = -w / 2
   const y = -h / 2
-  shape.moveTo(x + r, y)
-  shape.lineTo(x + w - r, y)
-  shape.quadraticCurveTo(x + w, y, x + w, y + r)
-  shape.lineTo(x + w, y + h - r)
-  shape.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
-  shape.lineTo(x + r, y + h)
-  shape.quadraticCurveTo(x, y + h, x, y + h - r)
-  shape.lineTo(x, y + r)
-  shape.quadraticCurveTo(x, y, x + r, y)
-  const g = new THREE.ExtrudeGeometry(shape, { depth: d - 2 * r, bevelEnabled: true, bevelThickness: r, bevelSize: r * 0.9, bevelSegments: 3, curveSegments: 4 })
+  s.moveTo(x + r, y)
+  s.lineTo(x + w - r, y)
+  s.quadraticCurveTo(x + w, y, x + w, y + r)
+  s.lineTo(x + w, y + h - r)
+  s.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
+  s.lineTo(x + r, y + h)
+  s.quadraticCurveTo(x, y + h, x, y + h - r)
+  s.lineTo(x, y + r)
+  s.quadraticCurveTo(x, y, x + r, y)
+  const g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * r, bevelEnabled: true, bevelThickness: r, bevelSize: r * 0.9, bevelSegments: 3, curveSegments: 4 })
   g.translate(0, 0, -(d - 2 * r) / 2)
   return g
 }
 
-/** mats: { suit, dark, accent, visor, glow } */
-export function makeRig(mats) {
+/** A hose that sags between two points: a verlet rope, re-skinned as a tube every frame. */
+function hose(radius, mat) {
+  const N = 10
+  const R = 6
+  const g = new THREE.CylinderGeometry(radius, radius, 1, R, N, true)
+  const mesh = new THREE.Mesh(g, mat)
+  mesh.frustumCulled = false
+  mesh.castShadow = true
+  const pts = Array.from({ length: N + 1 }, V)
+  const prev = Array.from({ length: N + 1 }, V)
+  const t = V()
+  const n = V()
+  const b = V()
+  const w = V()
+  let ready = false
+  /** a, z: ends in world space; toLocal: the inverse of the owner's world matrix. */
+  mesh.userData.solve = (a, z, dt, toLocal) => {
+    if (!ready) {
+      for (let i = 0; i <= N; i++) pts[i].lerpVectors(a, z, i / N), prev[i].copy(pts[i])
+      ready = true
+    }
+    for (let i = 1; i < N; i++) {
+      t.copy(pts[i])
+      pts[i].addScaledVector(w.subVectors(pts[i], prev[i]), 0.9).y -= 9.8 * dt * dt
+      prev[i].copy(t)
+    }
+    pts[0].copy(a)
+    pts[N].copy(z)
+    const seg = (a.distanceTo(z) * 1.3) / N
+    for (let it = 0; it < 6; it++)
+      for (let i = 0; i < N; i++) {
+        const d = w.subVectors(pts[i + 1], pts[i])
+        const k = (d.length() - seg) / (d.length() || 1e-6) / 2
+        if (i > 0) pts[i].addScaledVector(d, k)
+        if (i + 1 < N) pts[i + 1].addScaledVector(d, -k)
+      }
+    const pos = g.attributes.position
+    for (let j = 0; j <= N; j++) {
+      t.subVectors(pts[Math.min(N, j + 1)], pts[Math.max(0, j - 1)]).normalize()
+      n.crossVectors(t, Math.abs(t.y) > 0.9 ? FWD : UP).normalize()
+      b.crossVectors(t, n)
+      for (let r = 0; r <= R; r++) {
+        const ang = (r / R) * TAU
+        w.copy(pts[j]).addScaledVector(n, Math.cos(ang) * radius).addScaledVector(b, Math.sin(ang) * radius).applyMatrix4(toLocal)
+        pos.setXYZ((N - j) * (R + 1) + r, w.x, w.y, w.z)
+      }
+    }
+    pos.needsUpdate = true
+    g.computeVertexNormals()
+  }
+  mesh.userData.reset = () => (ready = false)
+  return mesh
+}
+
+/**
+ * mats: { body, suit, dark, accent, visor, glow }. withHose: the helmet hose (Defne and copies of her).
+ * cell: mesh resolution of the body; coarser on weak machines.
+ */
+export function makeRig(mats, { withHose = false, cell } = {}) {
   const root = new THREE.Group()
-  const meshes = []
-  const add = (parent, geo, mat, x = 0, y = 0, z = 0) => {
-    const m = new THREE.Mesh(geo, mat)
+  const bones = BONES.map((b) => Object.assign(new THREE.Bone(), { name: b.name }))
+  BONES.forEach((b, i) => {
+    const pr = b.parent ? BONES[BONE_INDEX[b.parent]].rest : [0, 0, 0]
+    bones[i].position.set(b.rest[0] - pr[0], b.rest[1] - pr[1], b.rest[2] - pr[2])
+    ;(b.parent ? bones[BONE_INDEX[b.parent]] : root).add(bones[i])
+  })
+  root.updateMatrixWorld(true)
+  const body = new THREE.SkinnedMesh(bodyGeometry(cell), mats.body)
+  body.castShadow = true
+  body.frustumCulled = false
+  root.add(body)
+  body.bind(new THREE.Skeleton(bones))
+  const B = Object.fromEntries(bones.map((b) => [b.name, b]))
+
+  const parts = []
+  const add = (parent, geo, slot, x = 0, y = 0, z = 0) => {
+    const m = new THREE.Mesh(geo, mats[slot])
     m.position.set(x, y, z)
     m.castShadow = true
-    m.userData.slot = Object.keys(mats).find((k) => mats[k] === mat)
+    m.userData.slot = slot
     parent.add(m)
-    meshes.push(m)
+    parts.push(m)
     return m
   }
-  const joint = (parent, x, y, z) => {
-    const g = new THREE.Group()
-    g.position.set(x, y, z)
-    parent.add(g)
-    return g
+  const helmet = new THREE.Group()
+  helmet.position.set(0, 0.04, 0.005)
+  B.head.add(helmet)
+  add(helmet, new THREE.SphereGeometry(0.158, 32, 24), "suit").scale.set(1, 1.04, 1.02)
+  // the visor: a band of a slightly larger sphere across the face (+Z)
+  add(helmet, new THREE.SphereGeometry(0.161, 32, 12, Math.PI * 0.2, Math.PI * 0.6, Math.PI * 0.27, Math.PI * 0.32), "visor").scale.set(1, 1.04, 1.03)
+  add(helmet, new THREE.TorusGeometry(0.105, 0.024, 10, 28), "dark", 0, -0.13, 0).rotation.x = Math.PI / 2
+  add(helmet, new THREE.BoxGeometry(0.024, 0.05, 0.05), "dark", 0.155, 0.01, 0)
+  add(helmet, new THREE.BoxGeometry(0.012, 0.026, 0.03), "glow", 0.168, 0.012, 0.012)
+  add(helmet, new THREE.CylinderGeometry(0.004, 0.006, 0.16, 5), "dark", -0.1, 0.17, -0.07).rotation.z = 0.25
+  const pack = new THREE.Group()
+  pack.position.set(0, 0.08, -0.17)
+  B.chest.add(pack)
+  add(pack, rounded(0.3, 0.38, 0.15, 0.05), "dark", 0, 0, -0.03)
+  add(pack, new THREE.BoxGeometry(0.2, 0.022, 0.01), "glow", 0, 0.08, -0.111)
+  add(pack, new THREE.BoxGeometry(0.2, 0.022, 0.01), "glow", 0, 0.03, -0.111)
+  add(pack, new THREE.CylinderGeometry(0.045, 0.045, 0.32, 14), "suit", 0.17, -0.01, -0.03)
+  add(pack, new THREE.BoxGeometry(0.33, 0.04, 0.17), "accent", 0, -0.17, -0.03)
+  const tube = withHose ? hose(0.014, mats.dark) : null
+  if (tube) root.add(tube)
+
+  const foot = (side) => ({ side, at: V(), from: V(), rel: V(), to: V(), swing: false, armed: true, u: 0, T: 0.3, pitch: 0, pitch0: 0 })
+  const st = {
+    init: false,
+    pos: V(),
+    vel: V(),
+    acc: V(),
+    yaw: 0,
+    phase: 0,
+    moving: false,
+    air: false,
+    airT: 0,
+    minVy: 0,
+    vy: 0,
+    feet: [foot(1), foot(-1)], // +x is her left
+    pitch: { x: 0, v: 0 },
+    roll: { x: 0, v: 0 },
+    drop: { x: 0, v: 0 },
+    packX: { x: 0, v: 0 },
+    packZ: { x: 0, v: 0 },
+    look: { yaw: 0, pitch: 0 },
+    idle: 0,
+    glance: 0,
+    glanceAt: 0,
+    shiver: 0,
+    reachK: 0,
+    reachAt: V(),
   }
 
-  const hips = joint(root, 0, 0.95, 0)
-  add(hips, rounded(0.34, 0.16, 0.22, 0.05), mats.dark)
-  add(hips, new THREE.BoxGeometry(0.36, 0.035, 0.24), mats.accent, 0, 0.07, 0)
-
-  const spine = joint(hips, 0, 0.08, 0)
-  add(spine, cap(0.17, 0.42, 12), mats.suit, 0, 0.2, 0).scale.set(1.08, 1, 0.78)
-  add(spine, rounded(0.3, 0.22, 0.08, 0.03), mats.dark, 0, 0.3, 0.1)
-  add(spine, new THREE.BoxGeometry(0.035, 0.18, 0.012), mats.accent, 0.08, 0.3, 0.145)
-  const pack = add(spine, rounded(0.3, 0.38, 0.16, 0.05), mats.dark, 0, 0.24, -0.17)
-  add(pack, new THREE.BoxGeometry(0.2, 0.025, 0.01), mats.glow, 0, 0.1, -0.085)
-  add(pack, new THREE.BoxGeometry(0.2, 0.025, 0.01), mats.glow, 0, 0.04, -0.085)
-  add(pack, cap(0.035, 0.3), mats.suit, 0.12, 0.02, -0.03)
-
-  const neck = joint(spine, 0, 0.47, 0)
-  add(neck, cap(0.06, 0.12), mats.dark, 0, 0.03, 0)
-  const head = joint(neck, 0, 0.12, 0)
-  add(head, new THREE.SphereGeometry(0.155, 24, 18), mats.suit, 0, 0.06, 0)
-  const visor = add(head, new THREE.SphereGeometry(0.158, 24, 12, Math.PI * 0.08, Math.PI * 0.84, Math.PI * 0.28, Math.PI * 0.3), mats.visor, 0, 0.06, 0.004)
-  visor.scale.set(1.02, 1, 1.03)
-  add(head, new THREE.TorusGeometry(0.15, 0.018, 8, 24), mats.dark, 0, -0.04, 0).rotation.x = Math.PI / 2
-  add(head, new THREE.BoxGeometry(0.02, 0.06, 0.02), mats.glow, 0.15, 0.08, -0.02)
-
-  const limb = (side) => {
-    const sh = joint(spine, side * 0.215, 0.4, 0)
-    add(sh, new THREE.SphereGeometry(0.075, 12, 10), mats.dark)
-    add(sh, cap(0.06, 0.28), mats.suit, 0, -0.14, 0)
-    add(sh, new THREE.BoxGeometry(0.012, 0.14, 0.03), mats.accent, side * 0.06, -0.14, 0)
-    const el = joint(sh, 0, -0.28, 0)
-    add(el, new THREE.SphereGeometry(0.055, 10, 8), mats.dark)
-    add(el, cap(0.052, 0.25), mats.suit, 0, -0.125, 0)
-    add(el, new THREE.SphereGeometry(0.055, 10, 8), mats.dark, 0, -0.27, 0.01).scale.set(0.9, 1.1, 1.15)
-
-    const hip = joint(hips, side * 0.1, -0.05, 0)
-    add(hip, cap(0.08, 0.42), mats.suit, 0, -0.21, 0)
-    const kn = joint(hip, 0, -0.42, 0)
-    add(kn, new THREE.SphereGeometry(0.068, 10, 8), mats.dark, 0, 0, 0.03)
-    add(kn, cap(0.066, 0.4), mats.suit, 0, -0.2, 0)
-    const an = joint(kn, 0, -0.42, 0)
-    add(an, rounded(0.12, 0.1, 0.26, 0.035), mats.dark, 0, -0.03, 0.04)
-    add(an, new THREE.BoxGeometry(0.125, 0.02, 0.27), mats.accent, 0, -0.075, 0.04)
-    return { sh, el, hip, kn, an }
-  }
-  const L = limb(1)
-  const R = limb(-1)
-
-  const rig = { root, hips, spine, neck, head, L, R, meshes, phase: 0, land: 0, wasAir: false, mats }
-
-  /** Swap every part to one material (hologram, ice), or back to the suit with null. */
+  const rig = { root, bones: B, body, parts, helmet, pack, hose: tube, st, mats, onStep: null }
+  /** Swap everything to one material (hologram, ice), or back to the suit with null. */
   rig.wear = (mat) => {
-    for (const m of meshes) {
+    body.material = mat ?? mats.body
+    body.castShadow = !mat
+    for (const m of parts) {
       m.material = mat ?? mats[m.userData.slot]
       m.castShadow = !mat
+    }
+    if (tube) {
+      tube.material = mat ?? mats.dark
+      tube.castShadow = !mat
     }
   }
   return rig
 }
 
-/** Pose for this frame. s: { speed, grounded, vy, t } */
-export function animate(rig, s, dt) {
-  const k = Math.min(1, s.speed / 4.2)
-  rig.phase += (s.speed * dt * Math.PI * 2) / 1.4
-  const p = rig.phase
-  const air = !s.grounded
-  if (rig.wasAir && !air) rig.land = 0.18
-  rig.wasAir = air
-  rig.land = Math.max(0, rig.land - dt)
-  const dip = Math.sin((rig.land / 0.18) * Math.PI) * 0.07
+/* ---------- animation ---------- */
+const _a = V()
+const _b = V()
+const _c = V()
+const _d = V()
+const _accL = V()
+const _knee = V()
+const _pole = V()
+const _hip = V()
+const _wq = new THREE.Quaternion()
+const _pq = new THREE.Quaternion()
+const _face = new THREE.Quaternion()
+const _e = new THREE.Euler()
+const _toLocal = new THREE.Matrix4()
 
-  const lerp = (o, key, v, r = 14) => (o[key] += (v - o[key]) * Math.min(1, dt * r))
-  const breath = Math.sin(s.t * 1.7) * 0.012
+/** Where a foot rests under the body: hip width apart, a touch forward, plus lead. */
+const home = (st, f, root, lead, out) => out.set(f.side * 0.11, 0, 0.02).applyAxisAngle(UP, st.yaw).add(root).add(lead)
 
-  if (air) {
-    const up = s.vy > 0
-    lerp(rig.L.hip.rotation, "x", up ? -0.55 : -0.25)
-    lerp(rig.R.hip.rotation, "x", up ? 0.15 : 0.05)
-    lerp(rig.L.kn.rotation, "x", up ? 0.95 : 0.4)
-    lerp(rig.R.kn.rotation, "x", up ? 0.5 : 0.25)
-    lerp(rig.L.sh.rotation, "x", 0.5)
-    lerp(rig.R.sh.rotation, "x", -0.6)
-    lerp(rig.L.sh.rotation, "z", 0.35)
-    lerp(rig.R.sh.rotation, "z", -0.35)
-    lerp(rig.spine.rotation, "x", 0.08)
-    lerp(rig.hips.position, "y", 0.95)
-  } else {
-    const sw = Math.sin(p)
-    lerp(rig.L.hip.rotation, "x", -sw * 0.75 * k, 20)
-    lerp(rig.R.hip.rotation, "x", sw * 0.75 * k, 20)
-    lerp(rig.L.kn.rotation, "x", Math.max(0, Math.sin(p - 1.1)) * 1.25 * k + 0.05, 20)
-    lerp(rig.R.kn.rotation, "x", Math.max(0, -Math.sin(p - 1.1)) * 1.25 * k + 0.05, 20)
-    lerp(rig.L.an.rotation, "x", -Math.max(0, Math.sin(p - 0.4)) * 0.4 * k, 20)
-    lerp(rig.R.an.rotation, "x", -Math.max(0, -Math.sin(p - 0.4)) * 0.4 * k, 20)
-    lerp(rig.L.sh.rotation, "x", sw * 0.65 * k, 20)
-    lerp(rig.R.sh.rotation, "x", -sw * 0.65 * k, 20)
-    lerp(rig.L.sh.rotation, "z", 0.08 + (1 - k) * 0.04)
-    lerp(rig.R.sh.rotation, "z", -0.08 - (1 - k) * 0.04)
-    lerp(rig.spine.rotation, "x", 0.16 * k + breath)
-    lerp(rig.spine.rotation, "y", -sw * 0.12 * k)
-    lerp(rig.hips.position, "y", 0.95 - 0.03 * k + Math.abs(Math.cos(p)) * 0.05 * k - dip + breath * 0.5, 20)
+/** Set a bone's local rotation so that its world rotation becomes wq. */
+function setWorld(bone, wq) {
+  bone.parent.getWorldQuaternion(_pq)
+  bone.quaternion.copy(_pq.invert().multiply(wq))
+  bone.updateMatrixWorld(true)
+}
+
+function reset(rig, s) {
+  const { st, root } = rig
+  st.init = true
+  st.pos.copy(_a)
+  st.vel.set(0, 0, 0)
+  st.acc.set(0, 0, 0)
+  st.yaw = s.yaw
+  st.air = !s.grounded
+  st.phase = 0
+  root.position.copy(_a)
+  root.rotation.set(0, st.yaw, 0)
+  for (const f of st.feet) {
+    home(st, f, _a, _b.set(0, 0, 0), f.at)
+    f.swing = false
+    f.armed = true
+    f.pitch = 0
   }
-  lerp(rig.L.el.rotation, "x", -0.35 - 0.55 * k)
-  lerp(rig.R.el.rotation, "x", -0.35 - 0.55 * k)
-  lerp(rig.head.rotation, "x", -0.1 * k + Math.sin(s.t * 0.6) * 0.03)
+  rig.hose?.userData.reset()
+}
+
+/** Lift a foot off the floor; root: where the body is now, so the swing can travel with it. */
+function startSwing(f, T, root) {
+  f.swing = true
+  f.armed = false
+  f.u = 0
+  f.T = clamp(T, 0.12, 0.45)
+  f.from.copy(f.at)
+  f.rel.subVectors(f.at, root)
+  f.pitch0 = f.pitch
+}
+
+/**
+ * Pose a rig for this frame. s: { p: [x,y,z] feet, yaw, grounded, look?: Vector3 world point to look at,
+ * reach?: Vector3 world point her right hand goes to }. Velocity and acceleration come from p over time.
+ */
+export function animate(rig, s, dt, t) {
+  const { st, bones: B, root } = rig
+  dt = Math.min(dt, 1 / 20)
+  _a.set(s.p[0], s.p[1], s.p[2])
+  if (!st.init || _a.distanceTo(st.pos) > 1.2) reset(rig, s) // first frame, a new loop, a teleport
+
+  /* how the body is moving */
+  const inv = dt > 1e-4 ? 1 / dt : 0
+  _b.subVectors(_a, st.pos).multiplyScalar(inv)
+  const rawVy = _b.y
+  st.vy = damp(st.vy, rawVy, 20, dt)
+  _b.y = 0
+  _c.copy(st.vel)
+  st.vel.lerp(_b, 1 - Math.exp(-14 * dt))
+  _c.subVectors(st.vel, _c).multiplyScalar(inv)
+  st.acc.lerp(_c, 1 - Math.exp(-8 * dt))
+  st.pos.copy(_a)
+  const speed = st.vel.length()
+  st.yaw = wrap(st.yaw + clamp(wrap(s.yaw - st.yaw) * (1 - Math.exp(-20 * dt)), -12 * dt, 12 * dt))
+  _face.setFromAxisAngle(UP, -st.yaw) // world -> facing space
+  const accL = _accL.copy(st.acc).applyQuaternion(_face)
+
+  /* air: push off, tuck, land */
+  const wasAir = st.air
+  st.air = !s.grounded
+  if (st.air && !wasAir) {
+    st.airT = 0
+    st.minVy = 0
+    if (rawVy > 0.5) st.drop.v += 0.9
+  }
+  if (st.air) {
+    st.airT += dt
+    st.minVy = Math.min(st.minVy, rawVy)
+  } else if (wasAir) {
+    const impact = clamp(-st.minVy * 0.012, 0.02, 0.15)
+    st.drop.v -= impact * 30
+    for (const f of st.feet) {
+      f.swing = false
+      f.armed = true
+      f.at.y = _a.y
+      f.pitch = 0
+    }
+  }
+
+  /* lean into acceleration: forward when speeding up, back when stopping, into turns */
+  spring(st.pitch, st.air ? 0 : clamp(speed * 0.045 + accL.z * 0.02, -0.25, 0.35), 90, dt)
+  spring(st.roll, st.air ? 0 : clamp(-accL.x * 0.014, -0.3, 0.3), 90, dt)
+  spring(st.drop, 0, 160, dt)
+  root.position.copy(_a)
+  root.rotation.set(0, st.yaw, 0)
+
+  /* gait: phase runs with distance travelled */
+  const runK = clamp((speed - 1.8) / 2.2, 0, 1)
+  const walkK = clamp(speed / 1.8, 0, 1) * (1 - runK)
+  const cycle = 0.95 + 0.45 * speed // metres per stride (two steps): ~110 steps a minute walking, ~175 running
+  const duty = 0.6 - 0.3 * runK // share of a stride a foot spends on the floor
+  const moving = speed > 0.25 && !st.air
+  if (moving && !st.moving) {
+    // set off with the foot that is further behind
+    const back = (f) => _b.subVectors(f.at, _a).dot(st.vel)
+    st.phase = back(st.feet[0]) <= back(st.feet[1]) ? 0 : 0.5
+    for (const f of st.feet) f.armed = true
+  }
+  st.moving = moving
+  if (moving) st.phase = (st.phase + (speed / cycle) * dt) % 1
+  const stanceT = (duty * cycle) / Math.max(speed, 0.5)
+  st.idle = moving || st.air ? 0 : st.idle + dt
+
+  st.feet.forEach((f, i) => {
+    const ph = (st.phase + i * 0.5) % 1
+    if (st.air) {
+      // tuck on the way up, reach for the floor on the way down
+      const k = clamp(-st.vy / 6, 0, 1)
+      _b.set(f.side * 0.12, 0.42 - 0.3 * k, 0.05 + 0.1 * (1 - k) * (i === 0 ? 1 : -0.5)).applyAxisAngle(UP, st.yaw).add(_a)
+      f.at.lerp(_b, 1 - Math.exp(-16 * dt))
+      f.pitch = damp(f.pitch, -0.3 * (1 - k), 10, dt)
+      return
+    }
+    if (!f.swing) {
+      if (moving) {
+        if (ph >= 1 - duty) f.armed = true
+        else if (f.armed) startSwing(f, ((1 - duty - ph) * cycle) / Math.max(speed, 0.5), _a)
+      } else if (!st.feet[1 - i].swing) {
+        // standing: step back under the body when left behind or turned away from
+        const off = home(st, f, _a, _d.set(0, 0, 0), _b).distanceTo(f.at)
+        const other = home(st, st.feet[1 - i], _a, _d, _c).distanceTo(st.feet[1 - i].at)
+        if ((off > 0.16 || (off > 0.05 && st.idle > 0.25)) && off >= other) startSwing(f, 0.26, _a)
+      }
+    }
+    if (f.swing) {
+      f.u = Math.min(1, f.u + dt / f.T)
+      // land a little ahead of the hip, so the body passes over the foot
+      home(st, f, _a, _d.copy(st.vel).multiplyScalar((1 - f.u) * f.T + stanceT * 0.4), f.to)
+      f.to.y = _a.y
+      const u = smooth(f.u)
+      // travel with the body: from where the foot left it to the target; a running heel kicks up behind first
+      const lift = (0.07 + 0.3 * runK) * Math.min(1, f.from.distanceTo(f.to) * 3)
+      f.at.copy(f.rel).add(_a).lerp(f.to, u)
+      f.at.y += Math.sin(Math.PI * Math.pow(f.u, 0.7)) * lift
+      // toes still down from the push, then up to meet the floor heel first
+      f.pitch = f.pitch0 * (1 - u) * (1 - u) - Math.sin(Math.PI * f.u) * 0.3 * Math.min(1, speed)
+      if (f.u >= 1) {
+        f.swing = false
+        f.at.copy(f.to)
+        f.pitch = 0
+        rig.onStep?.(i, speed)
+      }
+    } else {
+      // the heel peels off as the foot falls behind: toe-off
+      const behind = -_b.subVectors(f.at, _a).dot(_d.copy(FWD).applyAxisAngle(UP, st.yaw))
+      f.pitch = damp(f.pitch, clamp((behind - 0.12) * 1.8, 0, 0.6) * Math.min(1, speed), 20, dt)
+    }
+  })
+
+  /* pelvis and torso */
+  const gait = st.phase * TAU
+  const mid = TAU * (1 - duty / 2) // a foot's mid-stance
+  const strike = TAU * (1 - duty) // a foot's heel strike
+  const swingK = Math.min(1, speed / 2) * (moving ? 1 : 0)
+  // walking peaks over the planted foot; running sinks into it
+  const bob = moving ? Math.cos(2 * (gait - mid)) * (0.022 * walkK - 0.03 * runK) - 0.045 * runK : 0
+  const sway = moving ? Math.cos(gait - mid) * 0.02 * walkK : Math.sin(t * 0.37 + root.id) * 0.01
+  const hipYaw = -Math.cos(gait - strike) * 0.12 * swingK
+  const breathe = Math.sin(t * 1.6 + root.id) * (1 - Math.min(1, speed))
+  if (st.idle > 6 && st.shiver <= 0 && Math.sin(t * 0.21 + root.id) > 0.995) st.shiver = 0.9
+  st.shiver = Math.max(0, st.shiver - dt)
+  const shake = st.shiver > 0 ? Math.sin(t * 95) * 0.012 * Math.min(1, st.shiver * 3) : 0
+  B.hips.position.set(sway, HIP_Y + bob + st.drop.x, 0)
+  B.hips.rotation.set(st.pitch.x * 0.35, hipYaw, st.roll.x * 0.5 - sway * 1.5)
+  B.spine.rotation.set(st.pitch.x * 0.35 + 0.04 * runK + breathe * 0.01, -hipYaw * 0.5, st.roll.x * 0.25)
+  B.chest.rotation.set(st.pitch.x * 0.3 + breathe * 0.015 + shake, -hipYaw * 0.6, shake * 0.6 + st.roll.x * 0.25)
+
+  /* head: towards what matters, or looking around when idle; kept level against the lean */
+  let lookYaw = 0
+  let lookPitch = 0
+  if (s.look) {
+    B.head.getWorldPosition(_b)
+    _c.subVectors(s.look, _b).applyQuaternion(_face)
+    lookYaw = clamp(Math.atan2(_c.x, _c.z), -1.1, 1.1)
+    lookPitch = clamp(-Math.atan2(_c.y, Math.hypot(_c.x, _c.z)), -0.5, 0.6)
+  } else if (st.idle > 2.5) {
+    if (t > st.glanceAt) {
+      st.glance = Math.sin(t * 2.3 + root.id) * 0.9
+      st.glanceAt = t + 2.5 + Math.abs(Math.sin(t * 7.1)) * 3
+    }
+    lookYaw = st.glance
+  }
+  st.look.yaw = damp(st.look.yaw, lookYaw, 5, dt)
+  st.look.pitch = damp(st.look.pitch, lookPitch, 5, dt)
+  B.neck.rotation.set(st.look.pitch * 0.4 - st.pitch.x * 0.45, st.look.yaw * 0.4 + hipYaw * 0.4, -st.roll.x * 0.4)
+  B.head.rotation.set(st.look.pitch * 0.6 - st.pitch.x * 0.45, st.look.yaw * 0.6, -st.roll.x * 0.4)
+
+  /* arms: swing against the legs, elbows bend more as she runs, up and out in the air */
+  const amp = (0.12 + 0.5 * Math.min(1, speed / 4)) * swingK
+  const elbow = 0.25 + 0.2 * walkK + 1.0 * runK
+  const airUp = st.air ? 0.55 : 0
+  for (const [S, sgn] of [["L", 1], ["R", -1]]) {
+    const back = Math.cos(gait - strike) * amp * sgn // her left arm goes back as her left foot lands
+    B[`upperArm${S}`].rotation.set(back - airUp * 0.4 + breathe * 0.01, 0, sgn * (-0.08 + airUp * 0.6 - shake * 4))
+    B[`forearm${S}`].rotation.set(-elbow - airUp * 0.3, 0, 0)
+    B[`clav${S}`].rotation.set(0, 0, sgn * breathe * 0.012)
+    B[`hand${S}`].rotation.set(-0.1 - 0.3 * runK, 0, 0)
+  }
+  root.updateMatrixWorld(true)
+
+  /* her right hand reaches for what she touches */
+  st.reachK = damp(st.reachK, s.reach ? 1 : 0, 9, dt)
+  if (s.reach) st.reachAt.copy(s.reach)
+  if (st.reachK > 0.01) {
+    const ua = B.upperArmR
+    const fa = B.forearmR
+    ua.getWorldPosition(_hip)
+    _b.copy(st.reachAt)
+    const max = (ARM.l1 + ARM.l2) * 0.98
+    if (_b.distanceTo(_hip) > max) _b.sub(_hip).setLength(max).add(_hip)
+    _pole.set(-0.4, -1, -0.6).applyAxisAngle(UP, st.yaw)
+    solveTwoBone(_hip, ARM.l1, ARM.l2, _b, _pole, _knee)
+    for (const [bone, restInv, dir] of [[ua, LIMB_REST.R.upper, _d.subVectors(_knee, _hip)], [fa, LIMB_REST.R.fore, null]]) {
+      _pq.copy(bone.quaternion)
+      aim(restInv, dir ?? _c.subVectors(_b, _knee), _pole, _wq)
+      setWorld(bone, _wq)
+      bone.quaternion.slerpQuaternions(_pq, bone.quaternion, st.reachK)
+      bone.updateMatrixWorld(true)
+    }
+  }
+
+  /* legs: two-bone IK onto the feet */
+  st.feet.forEach((f, i) => {
+    const S = i === 0 ? "L" : "R"
+    B[`thigh${S}`].getWorldPosition(_hip)
+    _b.copy(f.at)
+    _b.y += LEG.ankle + Math.max(0, f.pitch) * 0.1 // a peeling heel lifts the ankle
+    const max = LEG.l1 + LEG.l2 - 1e-3
+    if (_b.distanceTo(_hip) > max) _b.sub(_hip).setLength(max).add(_hip)
+    _pole.set(f.side * 0.15, 0, 1).applyAxisAngle(UP, st.yaw).normalize()
+    solveTwoBone(_hip, LEG.l1, LEG.l2, _b, _pole, _knee)
+    aim(LIMB_REST[S].thigh, _d.subVectors(_knee, _hip), _pole, _wq)
+    setWorld(B[`thigh${S}`], _wq)
+    aim(LIMB_REST[S].shin, _d.subVectors(_b, _knee), _pole, _wq)
+    setWorld(B[`shin${S}`], _wq)
+    _e.set(f.pitch, st.yaw, 0, "YXZ")
+    setWorld(B[`foot${S}`], _wq.setFromEuler(_e))
+  })
+
+  /* the pack lags behind the chest; the hose hangs from pack to helmet */
+  spring(st.packX, clamp(accL.z * 0.012, -0.2, 0.2), 140, dt)
+  spring(st.packZ, clamp(-accL.x * 0.01, -0.2, 0.2), 140, dt)
+  rig.pack.rotation.set(st.packX.x, 0, st.packZ.x)
+  if (rig.hose) {
+    rig.pack.updateMatrixWorld(true)
+    rig.pack.localToWorld(_b.set(0.1, 0.2, -0.05))
+    rig.helmet.localToWorld(_c.set(0.11, -0.06, -0.1))
+    rig.hose.userData.solve(_b, _c, dt, _toLocal.copy(root.matrixWorld).invert())
+  }
 }

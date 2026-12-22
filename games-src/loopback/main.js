@@ -617,7 +617,6 @@ let acc = 0
 let last = performance.now()
 let doorWas = []
 const pending = {}
-let stepDist = 0
 let wasGrounded = true
 const fps = { t: 0, n: 0, low: 0 }
 
@@ -656,13 +655,14 @@ function frame(now) {
   // draw
   if (view3d === "game" && world && room) {
     const v = view(state.mode === "playing" ? acc / TICK : 1)
+    attend(v.player)
     actors.update(v, dt, clock)
     room.update(liveView(), dt, clock)
     const focus = v.proj ?? v.player
     const boxes = [...world.statics, ...world.doors.map((d) => d.box), ...world.lifts.map((l) => l.box)]
     cam.update(focus.p, dt, boxes)
     actors.player.root.visible = v.proj || cam.st.cur > 0.75
-    sounds(v, dt)
+    sounds(v)
     ui.hud.update({
       max: world.maxEchoes,
       echoes: world.echoes.map((e) => e.alive),
@@ -704,17 +704,20 @@ function liveView() {
   }
 }
 
+const gaze = new THREE.Vector3()
+const touch = new THREE.Vector3()
+/** Defne looks at a console she is near, and puts a hand on it while she reads. */
+function attend(b) {
+  const t = world.terminals.find((t) => Math.hypot(t.at[0] - b.p[0], t.at[2] - b.p[2]) < 3)
+  b.look = t ? gaze.set(t.at[0], t.at[1] + 1.25, t.at[2]) : null
+  b.reach = t && state.mode === "log" ? touch.set(t.at[0], t.at[1] + 1.1, t.at[2]) : null
+  if (b.reach) b.yaw = Math.atan2(t.at[0] - b.p[0], t.at[2] - b.p[2]) // turn to it; the sim keeps its own yaw
+}
+
 const tmpFwd = new THREE.Vector3()
-function sounds(v, dt) {
-  // footsteps of whoever you control
+function sounds(v) {
+  // footsteps come from the rigs' feet landing (see boot); landings from the sim
   const b = v.proj ?? v.player
-  if (b.grounded && b.speed > 0.8) {
-    stepDist += b.speed * dt
-    if (stepDist > 0.72) {
-      stepDist = 0
-      audio.sfx.step(level.theme === "hydro" || level.id === "c3b" ? 1 : 0)
-    }
-  }
   if (b.grounded && !wasGrounded) audio.sfx.land()
   wasGrounded = b.grounded
   // doors
@@ -781,6 +784,12 @@ async function boot() {
   await wait(30)
   actors = makeActors(scene, quality)
   actors.setAccent(accent)
+  // the feet of whoever you control make the sound, when they actually touch down
+  const step = (who) => (_, speed) => {
+    if (speed > 0.6 && (who === "proj") === !!world?.proj) audio.sfx.step(level.theme === "hydro" || level.id === "c3b" ? 1 : 0)
+  }
+  actors.player.onStep = step("player")
+  actors.proj.onStep = step("proj")
   sky = makeSky(renderer, quality)
   ui.loading.set(0.8)
   await wait(30)
