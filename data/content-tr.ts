@@ -146,7 +146,7 @@ export const tr = {
   ],
 
   skillGroups: [
-    { label: "Diller", items: ["Java 17", "Python", "JavaScript", "TypeScript", "SQL", "Verilog"] },
+    { label: "Diller", items: ["Java 17", "Python", "JavaScript", "TypeScript", "Go", "Rust", "SQL", "Verilog"] },
     { label: "Frontend", items: ["Next.js", "React", "Tailwind CSS"] },
     { label: "Backend", items: ["Node.js", "Express.js", "NestJS", "Spring Boot 3", "REST API"] },
     { label: "Veritabanları", items: ["PostgreSQL", "MongoDB", "Redis", "Prisma"] },
