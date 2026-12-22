@@ -5,7 +5,7 @@ import { ArrowUpRight } from "lucide-react"
 
 import { SectionHeading } from "@/components/v2/section-heading"
 import { container, fadeUp } from "@/lib/motion"
-import { MEDIUM } from "@/data/content"
+import { MEDIUM, articles as articlesEN } from "@/data/content"
 import { useContent } from "@/data/i18n"
 
 export function Articles() {
@@ -27,7 +27,7 @@ export function Articles() {
           <motion.a
             key={i}
             variants={fadeUp}
-            href={MEDIUM}
+            href={articlesEN[i]?.href ?? MEDIUM}
             target="_blank"
             rel="noopener noreferrer"
             whileHover={{ y: -4 }}

@@ -4,7 +4,7 @@ import { ArrowUpRight, BookOpen } from "lucide-react"
 import { useState } from "react"
 
 import { useT } from "@/components/desktop/os"
-import { MEDIUM } from "@/data/content"
+import { MEDIUM, articles as articlesEN } from "@/data/content"
 import { useContent } from "@/data/i18n"
 import { cn } from "@/lib/utils"
 
@@ -102,7 +102,8 @@ export default function Writing() {
           {list.map((a) => (
             <li key={a.title}>
               <a
-                href={MEDIUM}
+                // localized articles carry no link; the EN list has them in the same order
+                href={articlesEN[c.articles.indexOf(a)]?.href ?? MEDIUM}
                 target="_blank"
                 rel="noopener noreferrer"
                 className={cn(
