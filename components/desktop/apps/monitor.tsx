@@ -482,7 +482,7 @@ function loadHeat(): Promise<Heat> {
 /** Sunday-aligned week columns, padded with nulls. */
 function toWeeks(days: Day[]) {
   const weeks: (Day | null)[][] = []
-  let week: (Day | null)[] = Array(new Date(days[0].date).getDay()).fill(null)
+  let week: (Day | null)[] = Array(new Date(days[0].date).getUTCDay()).fill(null)
   for (const d of days) {
     week.push(d)
     if (week.length === 7) {

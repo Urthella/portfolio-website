@@ -45,7 +45,8 @@ export function GithubHeatmap() {
   // Group the flat day list into Sunday-aligned week columns.
   const weeks: (Day | null)[][] = []
   let week: (Day | null)[] = []
-  const firstDow = new Date(days[0].date).getDay()
+  // "YYYY-MM-DD" parses as UTC midnight, so read the UTC weekday (local shifts it a day west of UTC)
+  const firstDow = new Date(days[0].date).getUTCDay()
   for (let i = 0; i < firstDow; i++) week.push(null)
   for (const d of days) {
     week.push(d)
