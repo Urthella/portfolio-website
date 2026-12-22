@@ -1,6 +1,6 @@
 "use client"
 
-import { motion, useReducedMotion, type Variants } from "framer-motion"
+import { motion, type Variants } from "framer-motion"
 import type { ReactNode } from "react"
 
 import { fadeUp } from "@/lib/motion"
@@ -15,8 +15,9 @@ interface RevealProps {
 }
 
 /**
- * Scroll-triggered reveal. Honors prefers-reduced-motion by rendering the
- * content statically (no transform / opacity animation) when requested.
+ * Scroll-triggered reveal. Reduced motion is handled by SiteShell's
+ * MotionConfig: the slide is dropped and only the fade runs. Swapping in a
+ * plain div here left the server's inline opacity:0 in place after hydration.
  */
 export function Reveal({
   children,
@@ -26,10 +27,6 @@ export function Reveal({
   once = true,
   amount = 0.3,
 }: RevealProps) {
-  const reduce = useReducedMotion()
-
-  if (reduce) return <div className={className}>{children}</div>
-
   return (
     <motion.div
       className={className}

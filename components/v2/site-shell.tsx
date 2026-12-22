@@ -1,5 +1,6 @@
 "use client"
 
+import { MotionConfig } from "framer-motion"
 import type { ReactNode } from "react"
 
 import { AuroraBackground } from "@/components/v2/aurora-background"
@@ -19,6 +20,8 @@ export function SiteShell({ children }: { children: ReactNode }) {
   return (
     <LangProvider>
       <PerfProvider>
+        {/* reduced motion: framer skips transforms and keeps fades, as utkuOS does */}
+        <MotionConfig reducedMotion="user">
         {/* .site: warm paper, ink and the red-orange accent, with the glove cursor (globals.css) */}
         <div className="site text-ink">
         <AuroraBackground />
@@ -32,6 +35,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
           <ContactFooter />
         </main>
         </div>
+        </MotionConfig>
       </PerfProvider>
     </LangProvider>
   )
