@@ -70,7 +70,7 @@ export default function Writing() {
               <BookOpen aria-hidden className="h-5 w-5" />
             </span>
             <div className="min-w-0">
-              <h1 className="truncate text-lg font-semibold tracking-tight text-white">{t.heading}</h1>
+              <h2 className="truncate text-lg font-semibold tracking-tight text-white">{t.heading}</h2>
               <p className="text-sm text-white/50">{c.ui.headings.articles.subtitle}</p>
             </div>
           </div>
@@ -113,7 +113,7 @@ export default function Writing() {
                 <span className="self-start rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 font-mono text-[11px] text-white/50">
                   {a.tag}
                 </span>
-                <h2 className="mt-3 font-semibold leading-snug text-white/90 group-hover:text-white">{a.title}</h2>
+                <h3 className="mt-3 font-semibold leading-snug text-white/90 group-hover:text-white">{a.title}</h3>
                 <p className="mt-1.5 flex-1 text-sm leading-relaxed text-white/55">{a.blurb}</p>
                 <span className="mt-4 inline-flex items-center gap-1 font-mono text-xs text-orange-400">
                   {t.read}
