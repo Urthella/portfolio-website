@@ -181,7 +181,8 @@ export function ContactFooter() {
         {/* legal bar */}
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 border-t border-ink/12 px-4 py-6 sm:px-6">
           <span className="text-sm text-ink/60">
-            © {new Date().getFullYear()} Utku Demirtaş. {f.rights}
+            {/* the page is prerendered: keep the build year rather than mismatch on Jan 1 */}
+            © <span suppressHydrationWarning>{new Date().getFullYear()}</span> Utku Demirtaş. {f.rights}
           </span>
           <div className="flex items-center gap-6">
             <span className="hidden min-w-[16rem] text-sm text-ink/60 sm:inline">

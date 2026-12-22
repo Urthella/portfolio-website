@@ -122,7 +122,7 @@ export function MobileShell() {
                   <ArrowLeft aria-hidden className="h-5 w-5" />
                 </button>
                 <AppTile id={w.app} className="h-6 w-6 rounded-md" />
-                <h1 className="min-w-0 truncate text-[15px] font-medium text-white/90">{title}</h1>
+                <h2 className="min-w-0 truncate text-[15px] font-medium text-white/90">{title}</h2>
               </div>
               <div className="relative min-h-0 flex-1 overflow-hidden">
                 <AppBody app={w.app} windowId={w.id} args={w.args} />

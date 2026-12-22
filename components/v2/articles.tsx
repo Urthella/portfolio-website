@@ -5,7 +5,7 @@ import { ArrowUpRight } from "lucide-react"
 
 import { SectionHeading } from "@/components/v2/section-heading"
 import { container, fadeUp } from "@/lib/motion"
-import { MEDIUM } from "@/data/content"
+import { MEDIUM, articles as articlesEN } from "@/data/content"
 import { useContent } from "@/data/i18n"
 
 export function Articles() {
@@ -14,7 +14,7 @@ export function Articles() {
   const head = c.ui.headings.articles
   return (
     <section id="articles" className="relative mx-auto max-w-6xl px-4 py-24 sm:px-6">
-      <SectionHeading index="06" label={head.label} title={head.title} subtitle={head.subtitle} />
+      <SectionHeading as="h1" index="06" label={head.label} title={head.title} subtitle={head.subtitle} />
 
       <motion.div
         variants={container(0.08)}
@@ -27,7 +27,7 @@ export function Articles() {
           <motion.a
             key={i}
             variants={fadeUp}
-            href={MEDIUM}
+            href={articlesEN[i]?.href ?? MEDIUM}
             target="_blank"
             rel="noopener noreferrer"
             whileHover={{ y: -4 }}

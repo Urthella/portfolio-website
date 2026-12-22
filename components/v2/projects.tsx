@@ -70,6 +70,7 @@ export function Projects() {
           <button
             key={c}
             onClick={() => setFilter(c)}
+            aria-pressed={filter === c}
             className={`cursor-target rounded-full border px-3.5 py-1.5 font-mono text-xs transition-colors ${
               filter === c
                 ? "border-orange-500/50 bg-orange-500/15 text-orange-200"

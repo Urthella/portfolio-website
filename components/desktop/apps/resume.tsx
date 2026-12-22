@@ -44,10 +44,10 @@ const strings = {
 
 function SectionTitle({ children }: { children: string }) {
   return (
-    <h2 className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.22em] text-orange-400">
+    <h3 className="flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.22em] text-orange-400">
       {children}
       <span aria-hidden className="h-px flex-1 bg-white/10" />
-    </h2>
+    </h3>
   )
 }
 
@@ -71,7 +71,7 @@ export default function Resume() {
       <header className="shrink-0 border-b border-white/10 bg-white/[0.02]">
         <div className="mx-auto flex max-w-3xl flex-col gap-4 px-5 py-5 @lg:flex-row @lg:items-end @lg:justify-between @lg:px-10 @lg:py-7">
           <div className="min-w-0">
-            <h1 className="text-2xl font-semibold tracking-tight text-white @lg:text-3xl">{profile.name}</h1>
+            <h2 className="text-2xl font-semibold tracking-tight text-white @lg:text-3xl">{profile.name}</h2>
             <p className="mt-1 text-sm text-orange-400">{c.profile.role}</p>
             <p className="mt-0.5 text-xs text-white/55">{c.profile.focus}</p>
             <p className="mt-1.5 flex items-center gap-1.5 text-xs text-white/45">
@@ -159,7 +159,7 @@ export default function Resume() {
                       <span className="sr-only">{t.kinds[e.kind]}</span>
                     </span>
                     <div className="flex flex-col gap-0.5 @lg:flex-row @lg:items-baseline @lg:justify-between @lg:gap-4">
-                      <h3 className="font-medium text-white/90">{e.role}</h3>
+                      <h4 className="font-medium text-white/90">{e.role}</h4>
                       <span className="shrink-0 font-mono text-xs text-white/45 @lg:order-last">{e.date}</span>
                     </div>
                     <p className="text-sm text-orange-400/90">{e.org}</p>
