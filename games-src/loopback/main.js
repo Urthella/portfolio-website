@@ -103,9 +103,10 @@ function autoQuality() {
   if (params.get("quality") && QUALITIES.includes(params.get("quality"))) return params.get("quality")
   const gpu = gpuName()
   if (/swiftshader|llvmpipe|software|basic render/i.test(gpu)) return "low"
-  if (state.touch || /qualcomm|arm|mali|adreno|powervr|img-tec/i.test(gpu)) return "low"
-  if (/intel|apple gpu/i.test(gpu)) return "medium"
+  if (state.touch) return "low" // phones and tablets; an ARM laptop or a Chromebook still gets medium
+  if (/qualcomm|arm|mali|adreno|powervr|img-tec|intel|apple gpu/i.test(gpu)) return "medium"
   if (/rtx ?[2-9]0|rx ?[6-9]\d{3}|apple m\d+ (pro|max|ultra)|nvidia (turing|ampere|lovelace|blackwell)|amd rdna-?[2-9]/i.test(gpu)) return "ultra"
+  if (/apple/i.test(gpu)) return "medium" // WebGPU on a Mac reports "apple metal-3", without the chip
   return "high"
 }
 let quality = "medium"
@@ -380,7 +381,7 @@ async function exitRoom(id) {
   const next = LEVELS[LEVELS.indexOf(level) + 1]
   const newChapter = next.chapter !== level.chapter
   loadLevel(next.id)
-  if (newChapter) await ui.card.chapter(next.chapter)
+  if (newChapter) await chapterShot(next.chapter)
   ui.fade(false)
   state.mode = "playing"
 }
@@ -395,7 +396,7 @@ async function startGame(id, { card = true } = {}) {
   view3d = "game"
   firstTake = firstEcho = false
   loadLevel(id)
-  if (card) await ui.card.chapter(level.chapter)
+  if (card) await chapterShot(level.chapter)
   ui.fade(false)
   ui.hud.show(true)
   if (state.touch) ui.touch.enable()
@@ -403,7 +404,45 @@ async function startGame(id, { card = true } = {}) {
   state.mode = "playing"
 }
 
-/* the opening: the station from the ice while HALE retries its call, then down. Any key, click or tap skips. */
+/** While a scene plays, any key, click or tap skips it: hold(ms) waits unless skipped; done() stops listening. */
+function skippable() {
+  let skipped = false
+  const skip = (e) => {
+    if (e.type !== "keydown" || !e.repeat) skipped = true
+  }
+  addEventListener("keydown", skip)
+  addEventListener("pointerdown", skip)
+  ui.skip(true)
+  return {
+    get skipped() {
+      return skipped
+    },
+    hold: (ms) =>
+      new Promise((r) => {
+        const end = performance.now() + ms
+        const tick = () => (skipped || performance.now() >= end ? r() : setTimeout(tick, 50))
+        tick()
+      }),
+    done() {
+      removeEventListener("keydown", skip)
+      removeEventListener("pointerdown", skip)
+      ui.skip(false)
+    },
+  }
+}
+
+/** Speak lines as subtitles, one after another, until they run out or the scene is skipped. */
+async function speak(lines, s, show = 3600, gap = 4200) {
+  for (const [who, en, tr] of lines) {
+    if (s.skipped) break
+    audio.sfx.speak(who)
+    ui.subtitle(who, state.lang === "tr" ? tr : en, show)
+    await s.hold(gap)
+  }
+  ui.clearSub()
+}
+
+/* the opening: the station from the ice while HALE retries its call, then down */
 async function intro() {
   audio.initAudio()
   ui.title.hide()
@@ -411,31 +450,26 @@ async function intro() {
   state.mode = "intro"
   skyMode = "intro"
   introAt = clock
-  let skipped = false
-  const skip = (e) => {
-    if (e.type === "keydown" && e.repeat) return
-    skipped = true
-  }
-  addEventListener("keydown", skip)
-  addEventListener("pointerdown", skip)
-  ui.skip(true)
-  const hold = (ms) => new Promise((r) => {
-    const end = performance.now() + ms
-    const tick = () => (skipped || performance.now() >= end ? r() : setTimeout(tick, 50))
-    tick()
-  })
-  await hold(2200)
-  for (const [who, en, tr] of LINES.intro) {
-    if (skipped) break
-    audio.sfx.speak(who)
-    ui.subtitle(who, state.lang === "tr" ? tr : en, 2900)
-    await hold(3400)
-  }
-  removeEventListener("keydown", skip)
-  removeEventListener("pointerdown", skip)
-  ui.skip(false)
-  ui.clearSub()
+  const s = skippable()
+  await s.hold(2200)
+  await speak(LINES.intro, s, 2900, 3400)
+  s.done()
   await startGame("p1")
+}
+
+/* a chapter opens over its first room: the title on a veil while the camera swings round to her */
+let cine = null
+async function chapterShot(n) {
+  const s = skippable()
+  cine = { at: clock, yaw: cam.st.yaw, pitch: cam.st.pitch }
+  ui.card.el.classList.add("soft")
+  ui.fade(false)
+  await ui.card.chapter(n, s.hold)
+  s.done()
+  cam.st.yaw = cine.yaw
+  cam.st.pitch = cine.pitch
+  cine = null
+  ui.card.el.classList.remove("soft")
 }
 
 function showTitle() {
@@ -569,24 +603,16 @@ async function ending(id) {
     audio.swell()
     ui.fade(false)
   }
-  for (const [who, en, tr] of E.lines) {
-    audio.sfx.speak(who)
-    const text = state.lang === "tr" ? tr : en
-    ui.subtitle(who, text, 3600)
-    await wait(4200)
-  }
-  ui.clearSub()
-  if (id === "stay") {
+  const s = skippable()
+  await speak(E.lines, s)
+  if (id === "stay" && !s.skipped) {
     ui.card.show(`<div class="line">${E.card[state.lang]}</div>`)
-    await wait(3200)
+    await s.hold(3200)
     ui.card.hide()
-    await wait(900)
-    const [who, en, tr] = E.after
-    audio.sfx.speak(who)
-    ui.subtitle(who, state.lang === "tr" ? tr : en, 3000)
-    await wait(3600)
-    ui.clearSub()
-  } else await wait(2500)
+    await s.hold(900)
+    await speak([E.after], s, 3000, 3600)
+  } else await s.hold(2500)
+  s.done()
   const L = (o) => o[state.lang]
   ui.card.show(
     `<div class="line">${L(E.title)}</div>${id === "release" ? `<p class="small">${L(E.card)}</p>` : ""}
@@ -732,6 +758,13 @@ function frame(now) {
     paths.update(world)
     room.update(liveView(v), dt, clock)
     const focus = v.proj ?? v.player
+    if (cine) {
+      // swing in from high and to the side, settling where play begins
+      const k = Math.min(1, (clock - cine.at) / 2.8)
+      const e = 1 - (1 - k) ** 3
+      cam.st.yaw = cine.yaw + 1.2 * (1 - e)
+      cam.st.pitch = cine.pitch + 0.4 * (1 - e)
+    }
     const boxes = [...world.statics, ...world.doors.map((d) => d.box), ...world.lifts.map((l) => l.box)]
     cam.update(focus.p, dt, boxes)
     hale.root.visible = true
