@@ -27,6 +27,10 @@ const fonts = `
 @font-face { font-family: Geist; src: url(data:font/woff2;base64,${font("Geist-Variable.woff2")}) format("woff2"); font-weight: 100 900; font-display: block; }
 @font-face { font-family: "Geist Mono"; src: url(data:font/woff2;base64,${font("GeistMono-Variable.woff2")}) format("woff2"); font-weight: 100 900; font-display: block; }`
 const css = readFileSync(join(src, "ui", "style.css"), "utf8")
+// both licences ask for their full text to travel with the copy (neither file contains "-->")
+const licence = (...p) => readFileSync(join(root, ...p), "utf8").trim()
+const mit = licence("node_modules", "three", "LICENSE")
+const ofl = licence("public", "games", "shared", "fonts", "OFL.txt")
 
 const html = `<!doctype html>
 <html lang="en">
@@ -37,9 +41,13 @@ const html = `<!doctype html>
 <title>LOOPBACK</title>
 <meta name="description" content="A story-driven 3D puzzle game under the ice, in a single file.">
 <!--
-  LOOPBACK by Utku Demirtaş.
-  Includes three.js, Copyright 2010-2026 three.js authors, MIT License (https://github.com/mrdoob/three.js/blob/dev/LICENSE).
-  Includes Geist and Geist Mono, Copyright 2024 The Geist Project Authors, SIL Open Font License 1.1.
+LOOPBACK by Utku Demirtaş.
+
+This file includes three.js:
+${mit}
+
+This file embeds the Geist and Geist Mono fonts:
+${ofl}
 -->
 <style>${fonts}
 ${css}</style>
