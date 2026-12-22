@@ -19,7 +19,7 @@ const COPY = {
     updated: `Last updated ${UPDATED.en}`,
     sections: [
       ["The short version", "LOOPBACK: Ayaz collects nothing about you. There is no account, no analytics, no advertising, no crash reporting and no tracking. The game makes no network requests and plays fully offline."],
-      ["What stays on your device", "Your progress and settings (rooms cleared, best times, lights found, options such as language and graphics) are saved by the app on your device. They never leave it. Uninstalling the game or clearing its data deletes them."],
+      ["What stays on your device", "Your progress and settings (rooms cleared, best times, lights found, options such as language and graphics) are saved by the app on your device, and we never receive them. If Android backup is on, Android may include them in the backup it keeps in your own Google account, so your progress can come back on a new phone. Uninstalling the game or clearing its data deletes them from the device."],
       ["Device features", "The game uses vibration for haptic feedback; you can turn it off in Settings. It does not use your location, contacts, camera, microphone, photos, files or advertising ID."],
       ["Third parties", "No one receives data from the game, because it sends none. Google Play delivers and updates the app under Google's own privacy policy."],
       ["Children", "The game is not aimed at children under 13, and it collects no personal data from anyone of any age."],
@@ -33,7 +33,7 @@ const COPY = {
     updated: `Son güncelleme ${UPDATED.tr}`,
     sections: [
       ["Kısaca", "LOOPBACK: Ayaz senin hakkında hiçbir veri toplamaz. Hesap, analiz, reklam, hata raporlama ve takip yoktur. Oyun hiçbir ağ isteği yapmaz ve tamamen çevrimdışı oynanır."],
-      ["Cihazında kalanlar", "İlerlemen ve ayarların (geçtiğin odalar, en iyi süreler, bulduğun ışıklar, dil ve grafik gibi seçenekler) uygulama tarafından cihazına kaydedilir. Cihazından hiç çıkmaz. Oyunu kaldırmak ya da verilerini silmek bunları da siler."],
+      ["Cihazında kalanlar", "İlerlemen ve ayarların (geçtiğin odalar, en iyi süreler, bulduğun ışıklar, dil ve grafik gibi seçenekler) uygulama tarafından cihazına kaydedilir ve bize hiçbir zaman ulaşmaz. Android yedeklemesi açıksa Android bunları kendi Google hesabındaki yedeğe ekleyebilir; böylece ilerlemen yeni bir telefonda geri gelir. Oyunu kaldırmak ya da verilerini silmek bunları cihazından siler."],
       ["Cihaz özellikleri", "Oyun dokunsal geri bildirim için titreşimi kullanır; Ayarlar'dan kapatabilirsin. Konumunu, rehberini, kameranı, mikrofonunu, fotoğraflarını, dosyalarını ya da reklam kimliğini kullanmaz."],
       ["Üçüncü taraflar", "Oyun hiçbir veri göndermediği için kimse oyundan veri almaz. Uygulamayı Google Play, Google'ın kendi gizlilik politikasıyla dağıtır ve günceller."],
       ["Çocuklar", "Oyun 13 yaşından küçük çocuklara yönelik değildir ve hiçbir yaştan kimseden kişisel veri toplamaz."],
