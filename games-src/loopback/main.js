@@ -20,7 +20,7 @@ import { LEVELS, levelById } from "./sim/levels.js"
 import { createWorld, echoFrame, onPlate, stepWorld, TICK } from "./sim/world.js"
 import { ACCESS, applyAccess } from "./access.js"
 import { buzz } from "./haptics.js"
-import { autoPreset, DEFAULT_GFX, makeDrs, pixelRatio as gfxRatio, PRESET_ORDER, resolve } from "./gfx.js"
+import { autoPreset, DEFAULT_GFX, makeCap, makeDrs, pixelRatio as gfxRatio, PRESET_ORDER, resolve } from "./gfx.js"
 import { makeDirector } from "./story/director.js"
 import { hintClock } from "./story/hints.js"
 import { MOOD } from "./story/stage.js"
@@ -1032,6 +1032,7 @@ function padMenu(inp) {
 let clock = 0
 let acc = 0
 let last = performance.now()
+const cap = makeCap()
 let doorWas = []
 const pending = {}
 let wasGrounded = true
@@ -1042,8 +1043,7 @@ let lookedAt = -Infinity // when the player last turned the camera
 let shellPlaying = null
 function frame(now) {
   requestAnimationFrame(frame)
-  // a frame cap below the screen's rate skips draws; 3 ms of slack so a 60 cap on a 60 Hz screen never skips
-  if (gfx.fps && now - last < 1000 / gfx.fps - 3) return
+  if (!cap(now, gfx.fps)) return // a frame cap below the screen's rate skips draws
   const ms = now - last
   const dt = Math.min(0.1, Math.max(0, ms / 1000))
   last = now

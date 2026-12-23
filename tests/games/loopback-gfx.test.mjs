@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 
-import { autoPreset, makeDrs, pixelRatio, PRESETS, resolve } from "../../games-src/loopback/gfx.js"
+import { autoPreset, makeCap, makeDrs, pixelRatio, PRESETS, resolve } from "../../games-src/loopback/gfx.js"
 
 /** Run a DRS for `seconds` against a device whose frame time depends on k; returns the k it ends at. */
 function run(drs, msAt, seconds, budget = 1000 / 60) {
@@ -67,4 +67,16 @@ test("auto: phones start balanced, software renderers on battery, big GPUs on qu
   assert.equal(autoPreset("webgpu qualcomm adreno-7xx", true), "balanced")
   assert.equal(autoPreset("Google SwiftShader", false), "battery")
   assert.equal(autoPreset("ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU)", false), "quality")
+})
+
+test("frame cap: a 60 cap draws 60 a second on any refresh rate, 0 draws every frame", () => {
+  const drawn = (hz, fps) => {
+    const cap = makeCap()
+    let n = 0
+    for (let i = 0; i < hz * 10; i++) if (cap((i * 1000) / hz, fps)) n++
+    return n / 10
+  }
+  for (const hz of [60, 75, 90, 100, 120, 144, 165]) assert.ok(Math.abs(drawn(hz, 60) - 60) <= 1, `${hz} Hz: ${drawn(hz, 60)}`)
+  assert.equal(drawn(60, 30), 30)
+  assert.equal(drawn(144, 0), 144)
 })

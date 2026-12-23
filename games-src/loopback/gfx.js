@@ -26,9 +26,22 @@ export function autoPreset(gpu, touch) {
   if (/swiftshader|llvmpipe|software|basic render/i.test(gpu)) return "battery"
   if (touch) return "balanced" // phones and tablets; dynamic resolution and the monitor take it from there
   if (/qualcomm|arm|mali|adreno|powervr|img-tec|intel|apple gpu|radeon\(tm\) graphics|radeon \d{3}m\b|vega \d+ graphics/i.test(gpu)) return "balanced"
-  // shortcut: no "amd rdna" here, so a WebGPU RX 6000/7000 starts at quality: a Radeon 760M laptop iGPU reports the same "amd rdna-3"
-  if (/rtx ?[2-9]0|rx ?[6-9]\d{3}|apple m\d+ (pro|max|ultra)|nvidia (turing|ampere|lovelace|blackwell)/i.test(gpu)) return "quality" // the website: ultra dips under 60 fps in full screen on an RTX 4060 laptop, quality holds it; ultra is in settings
+  // the website starts even big GPUs at quality: ultra dips under 60 fps in full screen on an RTX 4060 laptop; ultra is in settings
   return "quality"
+}
+
+/**
+ * Frame cap: whether to draw at `now` (ms) under a cap of `fps` (0: every frame). A deadline, not a minimum gap between
+ * draws, so the average lands on the cap at any refresh rate: a gap test skips every other frame on a 75 or 100 Hz screen.
+ */
+export function makeCap() {
+  let next = 0
+  return (now, fps) => {
+    if (!fps) return true
+    if (now < next - 1) return false // up to 1 ms early counts as on time
+    next = Math.max(next + 1000 / fps, now) // fallen behind: start counting again from now
+    return true
+  }
 }
 
 /**

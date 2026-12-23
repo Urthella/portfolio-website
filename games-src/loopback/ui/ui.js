@@ -1,5 +1,6 @@
 // The DOM layer: title, HUD, subtitles, prompts, logs, menus, cards, touch controls.
 import { sfx } from "../audio/audio.js"
+import { native } from "../haptics.js"
 import { CHAPTERS, CREW, SPEAKERS, UI } from "../story/text.js"
 
 const ICONS = {
@@ -190,7 +191,7 @@ export function makeUI(state) {
           ...(state.touch
             ? [
                 row(t("autoCam"), onOff("autoCam", q.autoCam)),
-                row(t("haptics"), onOff("haptics", q.haptics)),
+                ...(native ? [row(t("haptics"), onOff("haptics", q.haptics))] : []), // only the app can vibrate
                 row(t("touchSize"), seg("touchSize", [[0.85, "S"], [1, "M"], [1.2, "L"]], q.touchSize)),
                 row(t("touchAlpha"), range("s-ta", "touchAlpha", 0.3, 1, 0.05, q.touchAlpha), "s-ta"),
                 row(t("lefty"), seg("lefty", [[false, t("rightHand")], [true, t("leftHand")]], q.lefty)),

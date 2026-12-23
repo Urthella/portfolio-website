@@ -1,5 +1,8 @@
 // Bundles LOOPBACK (three.js + game + CSS + fonts) into one self-contained HTML file.
 // Run: npm run build:loopback  →  public/games/loopback/index.html
+// shortcut: games-src/loopback is a copy of the Android app's src (Urthella/loopback, private) plus web-only changes: big GPUs start
+// at quality (gfx.js), "Back to arcade" links (ui.js, main.js, style.css, text.js), browser credits, no vibration row, a deadline frame cap (gfx.js makeCap). Re-apply them
+// when copying a newer app version; share one package if the copies start to drift.
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"

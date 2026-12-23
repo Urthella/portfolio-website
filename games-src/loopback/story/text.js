@@ -678,8 +678,8 @@ export const UI = {
   ctlPause: { en: "Pause", tr: "Duraklat" },
   credits: { en: "Credits", tr: "Emeği geçenler" },
   creditsBody: {
-    en: "A game by Utku Demirtaş\n\nDesign, code, words and sound made for this game.\nEvery texture, model and note is generated on your device.\n\nBuilt with three.js (MIT) · Capacitor (MIT) · Geist (OFL)",
-    tr: "Utku Demirtaş'ın bir oyunu\n\nTasarım, kod, metin ve ses bu oyun için yapıldı.\nHer doku, model ve nota cihazında üretiliyor.\n\nthree.js (MIT) · Capacitor (MIT) · Geist (OFL) ile yapıldı",
+    en: "A game by Utku Demirtaş\n\nDesign, code, words and sound made for this game.\nEvery texture, model and note is generated in your browser.\n\nBuilt with three.js (MIT) · Geist (OFL)",
+    tr: "Utku Demirtaş'ın bir oyunu\n\nTasarım, kod, metin ve ses bu oyun için yapıldı.\nHer doku, model ve nota tarayıcında üretiliyor.\n\nthree.js (MIT) · Geist (OFL) ile yapıldı",
   },
   theEnd: { en: "The end", tr: "Son" },
   playAgain: { en: "Play again", tr: "Yeniden oyna" },

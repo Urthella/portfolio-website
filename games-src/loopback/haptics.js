@@ -1,7 +1,7 @@
 // Haptics through Capacitor's native bridge when the game runs as the Android app; silent in a browser.
 // The bridge injects window.Capacitor (no @capacitor/core needed); @capacitor/haptics is the native side.
 const cap = globalThis.Capacitor
-const native = !!cap?.isNativePlatform?.()
+export const native = !!cap?.isNativePlatform?.()
 const call = (method, opts) => cap.nativePromise("Haptics", method, opts)
 let on = true
 

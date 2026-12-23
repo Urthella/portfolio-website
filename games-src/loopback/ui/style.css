@@ -262,6 +262,7 @@ input[type="range"] { width: 180px; accent-color: var(--hale); height: 44px; }
   /* larger text can outgrow a short screen: the column scrolls (padding keeps the menu's chevrons inside it) */
   #title .col { max-height: calc(100vh - 16px); overflow-y: auto; padding-left: 30px; margin-left: -30px; }
   .menu button { min-height: 44px; padding: 2px 20px 2px 4px; font-size: 17px; }
+  #title .foot { left: auto; right: var(--pad); bottom: 12px; } /* the menu runs to the bottom-left here */
 }
 @media (max-width: 720px) {
   #title .hint { display: none; }
