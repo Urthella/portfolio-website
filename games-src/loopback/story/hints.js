@@ -1,9 +1,10 @@
 // When HALE should offer a hint: after a streak of failures in a room, or after a long time stuck in it.
-const FAILS = 3
-const STUCK = 150 // seconds
+// pace (a setting): off never offers, early offers after fewer failures and half the time
+const PACE = { off: [Infinity, Infinity], normal: [3, 150], early: [2, 75] } // [failures, seconds]
 
 /** One per room. fail() on a death, lost take, paradox or wipe; tick() every frame says when to speak. */
-export function hintClock() {
+export function hintClock(pace = "normal") {
+  const [FAILS, STUCK] = PACE[pace] ?? PACE.normal
   let fails = 0
   let t = 0
   return {

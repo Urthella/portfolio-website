@@ -44,7 +44,7 @@ export function createWorld(level) {
     maxEchoes: level.port ? (level.maxEchoes ?? 1) : 0,
     takeTicks: Math.round((level.takeMax ?? 12) / TICK),
     statics: (level.solids ?? []).map(box),
-    plates: (level.plates ?? []).map((p) => ({ size: 1.2, ...p, down: false })),
+    plates: (level.plates ?? []).map((p) => ({ need: 1, ...p, size: p.size ?? (p.need > 1 ? 1.8 : 1.2), down: false, n: 0 })), // need: bodies it takes
     doors: (level.doors ?? []).map((d) => {
       const base = box(d.box)
       return { speed: 2.5, hold: 0, ...d, base, box: copy(base), o: 0, heldT: 0 }
@@ -63,6 +63,7 @@ export function createWorld(level) {
     cells: (level.cells ?? []).map((c) => ({ ...c, pos: [...c.at], by: null, in: null })),
     sockets: level.sockets ?? [],
     triggers: (level.triggers ?? []).map((t) => ({ ...t, zone: box(t.box) })),
+    lights: (level.lights ?? []).map((l) => ({ ...l, got: false })), // the crew's memories: gathered once, kept across loops
     exits: (level.exits ?? (level.exit ? [{ id: "exit", box: level.exit }] : [])).map((e) => ({ id: e.id, zone: box(e.box) })),
     killY: level.killY ?? -20,
     echoes: [],
@@ -95,7 +96,7 @@ function resetLoop(w, toPort = true) {
   w.proj = null
   w.take = null
   w.down = {}
-  for (const p of w.plates) p.down = false
+  for (const p of w.plates) Object.assign(p, { down: false, n: 0 })
   for (const d of w.doors) {
     d.o = d.open && holds(w, d.open) ? 1 : 0
     d.heldT = 0
@@ -258,10 +259,11 @@ export function stepWorld(w, input) {
   const echoes = w.echoes.map((e) => (e.alive ? echoAt(e, w.loopT) : null))
   const live = recording ? [w.player, w.proj] : [w.player]
 
-  // plates, from where everyone stands now
-  const feet = [...live.map((b) => b.p), ...echoes.filter(Boolean)]
+  // plates, from where everyone stands now; a cell left lying on one weighs as much as a body
+  const feet = [...live.map((b) => b.p), ...echoes.filter(Boolean), ...w.cells.filter((c) => c.by === null && !c.in).map((c) => c.pos)]
   for (const p of w.plates) {
-    const down = feet.some((f) => onPlate(f, p))
+    p.n = feet.filter((f) => onPlate(f, p)).length
+    const down = p.n >= p.need
     if (down !== p.down) ev.push({ type: "plate", id: p.id, down })
     p.down = down
     w.down[p.id] = down
@@ -422,6 +424,12 @@ export function stepWorld(w, input) {
     if (w.said.has(t) || !inside(ctrl.p, t.zone)) continue
     w.said.add(t)
     ev.push({ type: "say", key: t.say })
+  }
+  for (const l of w.lights) {
+    const dy = ctrl.p[1] - l.at[1]
+    if (l.got || Math.hypot(ctrl.p[0] - l.at[0], ctrl.p[2] - l.at[2]) > 0.8 || dy < -0.4 || dy > 1) continue
+    l.got = true
+    ev.push({ type: "light", id: l.id })
   }
   const exit = w.exits.find((e) => inside(w.player.p, e.zone))
   if (exit) {

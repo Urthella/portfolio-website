@@ -244,3 +244,32 @@ test("feet are on a plate inside its square and level with it, not over its edge
   assert.ok(!onPlate([2.65, 0, -3], p))
   assert.ok(!onPlate([2, 0.4, -3], p))
 })
+
+test("a heavy plate needs two bodies: an echo alone is not enough, an echo and you are", () => {
+  const w = createWorld(base({ plates: [{ id: "h", at: [3, 0, 0], need: 2 }], doors: [{ id: "d", box: [-1, 0, -5.2, 1, 2.6, -4.8], open: ["h"] }] }))
+  play(w, [["take"], ["go", 3, 0], ["take"], ["wait", 1]])
+  assert.equal(w.plates[0].n, 1, "the echo weighs one")
+  assert.equal(w.plates[0].down, false)
+  play(w, [["go", 3.2, 0], ["wait", 0.5]])
+  assert.equal(w.plates[0].n, 2)
+  assert.equal(w.plates[0].down, true)
+  assert.equal(w.doors[0].o, 1)
+})
+
+test("a cell left on a plate weighs on it; a carried one does not", () => {
+  const w = createWorld(base({ port: null, plates: [{ id: "p", at: [3, 0, 0] }], cells: [{ id: "c", at: [1, 0, 0] }] }))
+  play(w, [["go", 1, 0], ["act"], ["go", 3, 0], ["wait", 0.2]])
+  assert.equal(w.plates[0].n, 1, "only you: the cell rides at your chest")
+  play(w, [["act"], ["go", 6, 0], ["wait", 0.2]])
+  assert.equal(w.cells[0].by, null)
+  assert.equal(w.plates[0].down, true, "the cell holds the plate after you walk off")
+})
+
+test("a light is gathered once by whoever you steer, a projection too, and stays gathered across loops", () => {
+  const w = createWorld(base({ lights: [{ id: 1, at: [3, 0, 0] }, { id: 2, at: [-3, 1.5, 0] }] }))
+  const ev = play(w, [["take"], ["go", 3, 0], ["take"], ["wait", 2]])
+  assert.deepEqual(ev.filter((e) => e.type === "light").map((e) => e.id), [1], "the projection takes it; the echo replaying that walk does not take it again")
+  assert.equal(w.lights[0].got, true)
+  play(w, [["restart"], ["go", -3, 0]])
+  assert.equal(w.lights[1].got, false, "a light on a ledge above is out of reach from the floor below")
+})

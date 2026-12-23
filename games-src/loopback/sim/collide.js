@@ -55,17 +55,17 @@ export function moveBody(pos, vel, dt, boxes, grounded) {
   return { p, v, grounded: !!ground, ground }
 }
 
-/** Distance along a unit ray to a box, or null. Starts inside count as 0. */
-export function rayBox(o, d, b) {
+/** Distance along a unit ray to a box, or null. Starts inside count as 0. r: the ray is a ball this big. */
+export function rayBox(o, d, b, r = 0) {
   let t0 = 0
   let t1 = Infinity
   for (let i = 0; i < 3; i++) {
     if (Math.abs(d[i]) < 1e-12) {
-      if (o[i] < b.min[i] || o[i] > b.max[i]) return null
+      if (o[i] < b.min[i] - r || o[i] > b.max[i] + r) return null
       continue
     }
-    let a = (b.min[i] - o[i]) / d[i]
-    let c = (b.max[i] - o[i]) / d[i]
+    let a = (b.min[i] - r - o[i]) / d[i]
+    let c = (b.max[i] + r - o[i]) / d[i]
     if (a > c) [a, c] = [c, a]
     t0 = Math.max(t0, a)
     t1 = Math.min(t1, c)
@@ -75,10 +75,10 @@ export function rayBox(o, d, b) {
 }
 
 /** The nearest box a unit ray hits within maxT: { box, t }, or null. */
-export function rayBoxes(o, d, maxT, boxes) {
+export function rayBoxes(o, d, maxT, boxes, r = 0) {
   let best = null
   for (const box of boxes) {
-    const t = rayBox(o, d, box)
+    const t = rayBox(o, d, box, r)
     if (t !== null && t <= maxT && (!best || t < best.t)) best = { box, t }
   }
   return best

@@ -3,7 +3,7 @@ import { sfx } from "../audio/audio.js"
 import { BARKS, LINES } from "./text.js"
 
 // lines that follow another key on their own
-const CHAIN = { c1a_door: "c1a_ghost", c1c_enter: "c1c_ghost", c3a_figures: null }
+export const CHAIN = { c1a_door: "c1a_ghost", c1c_enter: "c1c_ghost", c3a_figures: null }
 
 export function makeDirector(ui, state) {
   const queue = []
@@ -25,7 +25,7 @@ export function makeDirector(ui, state) {
     const ms = msFor(text)
     sfx.speak(who)
     ui.subtitle(who, text, ms - 250)
-    for (const f of listeners) f(key, who)
+    for (const f of listeners) f(key, who, (ms - 250) / 1000)
     timer = setTimeout(next, ms)
   }
 
@@ -56,6 +56,9 @@ export function makeDirector(ui, state) {
     next()
   }
 
+  /** Let the line being spoken finish and forget the ones behind it. */
+  const drop = () => (queue.length = 0)
+
   function reset() {
     clearTimeout(timer)
     queue.length = 0
@@ -66,6 +69,7 @@ export function makeDirector(ui, state) {
   return {
     play,
     bark,
+    drop,
     reset,
     heard,
     onLine: (f) => listeners.add(f),

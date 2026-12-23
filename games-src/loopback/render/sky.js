@@ -48,7 +48,7 @@ function skyMaterial(T, boost) {
 
 /** A curtain of aurora: a bent ribbon, green at its sharp lower hem, violet as it fades upward, with rays. */
 function ribbonMaterial(T, boost, seed) {
-  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false })
+  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, fog: false }) // additive: order does not matter, so one pass, not three's back-then-front two
   m.colorNode = Fn(() => {
     const u = uv()
     const rays = noise(vec2(u.x.mul(110).add(seed * 13), T.mul(0.2))).mul(0.7).add(0.3)
