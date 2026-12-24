@@ -39,7 +39,8 @@ export function makeCap() {
   return (now, fps) => {
     if (!fps) return true
     if (now < next - 1) return false // up to 1 ms early counts as on time
-    next = Math.max(next + 1000 / fps, now) // fallen behind: start counting again from now
+    // early: count from now, or a 60.2 Hz screen would run ahead until a frame is dropped; far behind: start again from now
+    next = Math.max(Math.min(now, next) + 1000 / fps, now)
     return true
   }
 }
