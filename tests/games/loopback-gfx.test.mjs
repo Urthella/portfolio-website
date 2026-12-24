@@ -80,3 +80,16 @@ test("frame cap: a 60 cap draws 60 a second on any refresh rate, 0 draws every f
   assert.equal(drawn(60, 30), 30)
   assert.equal(drawn(144, 0), 144)
 })
+
+/** Ten seconds on a screen of `hz`: draws per second, and the longest wait between two draws in screen refreshes. */
+function capped(hz, fps) {
+  const cap = makeCap()
+  const drawn = []
+  for (let i = 0; i < hz * 10; i++) if (cap((i * 1000) / hz, fps)) drawn.push(i)
+  return { rate: drawn.length / 10, longest: Math.max(...drawn.slice(1).map((d, i) => d - drawn[i])) }
+}
+
+test("frame cap: a screen a hair off 60 or 120 Hz never drops a frame to stay on the cap", () => {
+  for (const hz of [59.9, 60.2, 60.5]) assert.equal(capped(hz, 60).longest, 1, `${hz} Hz`)
+  for (const hz of [119.8, 120.3]) assert.equal(capped(hz, 60).longest, 2, `${hz} Hz`)
+})
