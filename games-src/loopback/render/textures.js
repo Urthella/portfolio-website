@@ -122,7 +122,7 @@ function panels(n) {
     const bolt = Math.hypot(bx - 0.03, by - 0.03) < 0.008 ? 0.4 : 0
     const streak = fbm(u * 6, v * 0.8, 6, 3, 3)
     const grime = fbm(u * 4, v * 4, 4, 7) * 0.5 + streak * 0.5
-    const lum = 0.4 + (fbm(u * 2, v * 2, 2, 11) - 0.5) * 0.12 - grime * 0.22 + band * 0.3
+    const lum = 0.8 + (fbm(u * 2, v * 2, 2, 11) - 0.5) * 0.12 - grime * 0.26 + band * 0.3
     const h = g * 0.6 + band * 2 + bolt
     return [lum * (0.35 + 0.65 * g), h, 0.45 + grime * 0.4]
   })
@@ -134,7 +134,7 @@ function tiles(n) {
     const g = groove(Math.min(near(u, 0.5), near(v, 0.5)), 0.004)
     const cell = hash(Math.floor(u * 2), Math.floor(v * 2), 5)
     const scuff = fbm(u * 8, v * 8, 8, 13)
-    const lum = 0.42 + cell * 0.06 - scuff * 0.12
+    const lum = 0.74 + cell * 0.07 - scuff * 0.18
     return [lum * (0.4 + 0.6 * g), g * 0.5 + scuff * 0.08, 0.62 - scuff * 0.2]
   })
 }
@@ -144,7 +144,7 @@ function ceiling(n) {
   return paint(n, (u, v) => {
     const g = groove(Math.min(near(u, 0.25), near(v, 0.25)), 0.004)
     const vent = (u * 4) % 1 > 0.3 && (u * 4) % 1 < 0.7 && (v * 32) % 1 > 0.5 && Math.floor(v * 4) % 2 === 0 ? 0 : 1
-    const lum = 0.5 - fbm(u * 3, v * 3, 3, 31) * 0.15
+    const lum = 0.72 - fbm(u * 3, v * 3, 3, 31) * 0.15
     return [lum * vent * (0.5 + 0.5 * g), g * 0.4 + vent * 0.3, 0.7]
   })
 }
@@ -198,6 +198,24 @@ function frost(n) {
   })
 }
 
+/** Wear for the kit material, three masks in one: r grime and runs, g chips and scratches, b fine grain. */
+function grime(n) {
+  return toTexture(n, (d) => {
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const [u, v] = [x / n, y / n]
+        const i = (y * n + x) * 4
+        const blot = fbm(u * 4, v * 4, 4, 91)
+        const run = fbm(u * 14, v * 1.5, 14, 93, 3)
+        const scratch = Math.abs(fbm(u * 3 + v * 2, v * 9, 9, 95, 3) - 0.47) < 0.012 ? 0.3 : 0
+        d[i] = 255 * Math.min(1, 0.95 - Math.max(0, blot - 0.42) * 0.9 - Math.max(0, run - 0.5) * 0.7)
+        d[i + 1] = 255 * Math.min(1, fbm(u * 12, v * 12, 12, 97, 3) + 0.05 + scratch)
+        d[i + 2] = 255 * (noise(u * 90, v * 90, 90, 99) * 0.5 + noise(u * 24, v * 24, 24, 98) * 0.5)
+        d[i + 3] = 255
+      }
+  })
+}
+
 /** A tile of fabric weave for the suit. */
 function weave(n) {
   return paint(n, (u, v) => {
@@ -221,6 +239,7 @@ export function surfaces(quality) {
     hazard: bake(hazard(256), 1),
     frost: bake(frost(n), 2),
     weave: bake(weave(256), 1),
+    grime: { map: grime(n) },
   }
   cache = { q: quality, s }
   return s

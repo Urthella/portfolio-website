@@ -2,11 +2,11 @@
 // effects (steam, drips, sparks, diamond dust). Everything hugs walls or floors, so nothing blocks a route.
 import * as THREE from "three"
 
-import { boxesGeometry } from "./boxes.js"
+import { SCREENS } from "./decals.js"
 import { jets, motes } from "./particles.js"
 
 /** A seeded generator, so a room is dressed the same way every visit. */
-function seeded(str) {
+export function seeded(str) {
   let h = 7
   for (const c of str) h = (h * 31 + c.charCodeAt(0)) >>> 0
   h = h % 2147483646 || 1
@@ -23,8 +23,6 @@ function canvas(w, h, draw) {
   return t
 }
 
-const hex = (n) => `#${n.toString(16).padStart(6, "0")}`
-
 /** Each stretch of wall side s, scanned every 25 cm, where ok(u) holds for more than min metres: fn(start, len). */
 function runs(s, ok, min, fn) {
   let start = null
@@ -37,52 +35,6 @@ function runs(s, ok, min, fn) {
     }
   }
 }
-
-/** A wall readout: grid, a trace and a few lines of station text in the room's glow colour. */
-function readoutTexture(th, rnd) {
-  return canvas(256, 160, (g, w, h) => {
-    g.fillStyle = "#020405"
-    g.fillRect(0, 0, w, h)
-    g.strokeStyle = hex(th.glow)
-    g.globalAlpha = 0.18
-    for (let x = 0; x < w; x += 16) g.strokeRect(x, 0, 0.5, h)
-    for (let y = 0; y < h; y += 16) g.strokeRect(0, y, w, 0.5)
-    g.globalAlpha = 0.9
-    g.lineWidth = 2
-    g.beginPath()
-    for (let x = 0; x <= w; x += 4) g.lineTo(x, 104 + Math.sin(x * 0.07 + rnd() * 6) * 14 + (rnd() - 0.5) * 8)
-    g.stroke()
-    g.fillStyle = hex(th.glow)
-    g.font = "600 15px monospace"
-    g.fillText(`AYAZ · ${th.sign[0]}`, 12, 24)
-    g.globalAlpha = 0.6
-    g.font = "12px monospace"
-    g.fillText(`LAKE  +${(3 + rnd() * 2).toFixed(1)}°C`, 12, 46)
-    g.fillText(`LATTICE  41/41  HELD`, 12, 62)
-    g.fillText(`DAY  ${44 + Math.floor(rnd() * 3)}·0${Math.floor(rnd() * 9)}`, 150, 46)
-  })
-}
-
-/** Worn yellow and black stripes, for the floor in front of doors. */
-const hazardTexture = () =>
-  canvas(256, 64, (g, w, h) => {
-    g.fillStyle = "#14120c"
-    g.fillRect(0, 0, w, h)
-    g.fillStyle = "#e0a91c"
-    for (let x = -h; x < w + h; x += 40) {
-      g.beginPath()
-      g.moveTo(x, h)
-      g.lineTo(x + 20, h)
-      g.lineTo(x + 20 + h, 0)
-      g.lineTo(x + h, 0)
-      g.fill()
-    }
-    g.globalCompositeOperation = "destination-out"
-    for (let i = 0; i < 900; i++) {
-      g.globalAlpha = Math.random() * 0.5
-      g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 4, 1 + Math.random() * 2)
-    }
-  })
 
 /** Stencilled zone code for a wall, chipped. */
 const stencilTexture = (code, sub) =>
@@ -123,17 +75,16 @@ const frostTexture = () => {
   return t
 }
 
-export function dressKit({ level, th, B, q, group, mats, glowMat, tickers, sides, wallBehind, solidAt, solids }) {
-  const rnd = seeded(level.id)
-  const buckets = { metal: [], dark: [], rail: [], red: [], glow: [] }
+/** k: the room's Mesher, which takes the solid parts; the rest (ice, frost, stencils, effects) goes straight into group. */
+export function dressKit(k, { level, th, B, q, group, tickers, sides, wallBehind, solidAt, solids }) {
+  const rnd = k.rnd
   const emit = { steam: [], sparks: [] }
 
   // a box in a wall's own frame: along the wall from u, up from the floor, out from the surface
-  const wallBox = (s, u, [a0, a1], [y0, y1], [o0, o1], bucket) => {
-    const out = [s.fixed + s.dir * o0, s.fixed + s.dir * o1].sort((p, q) => p - q)
-    buckets[bucket].push(
-      s.a === "x" ? { min: [u + a0, y0, out[0]], max: [u + a1, y1, out[1]] } : { min: [out[0], y0, u + a0], max: [out[1], y1, u + a1] },
-    )
+  const wallBox = (s, u, [a0, a1], [y0, y1], [o0, o1], paint) => {
+    const [n, f] = [s.fixed + s.dir * o0, s.fixed + s.dir * o1]
+    if (s.a === "x") k.box(paint, u + a0, y0, n, u + a1, y1, f)
+    else k.box(paint, n, y0, u + a0, f, y1, u + a1)
   }
   const wallPoint = (s, u, y, o) => (s.a === "x" ? [u, y, s.fixed + s.dir * o] : [s.fixed + s.dir * o, y, u])
   const facing = (s) => (s.a === "x" ? (s.dir > 0 ? 0 : Math.PI) : s.dir > 0 ? Math.PI / 2 : -Math.PI / 2)
@@ -146,7 +97,6 @@ export function dressKit({ level, th, B, q, group, mats, glowMat, tickers, sides
   }
 
   // ---- wall kit, in the bays between ribs (z walls skip the bays the lake windows use) ----
-  const screenMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: readoutTexture(th, rnd), emissiveIntensity: 1.1, roughness: 0.3 })
   const code = level.id.toUpperCase().replace(/^(C\d)(\w)$/, "$1-$2")
   const stencilMat = new THREE.MeshStandardMaterial({ map: stencilTexture(code, th.sign[1]), transparent: true, opacity: 0.55, roughness: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })
   const want = [...th.fx.includes("steam") ? ["vent", "vent"] : [], ...th.fx.includes("sparks") ? ["junction"] : [], "stencil"]
@@ -160,31 +110,34 @@ export function dressKit({ level, th, B, q, group, mats, glowMat, tickers, sides
       const kind = want.shift() ?? pool[Math.floor(rnd() * pool.length)]
       if (kind === "junction") {
         wallBox(s, u, [-0.26, 0.26], [1.15, 1.8], [0, 0.13], "dark")
-        wallBox(s, u, [-0.22, 0.22], [1.19, 1.76], [0.13, 0.145], "metal")
-        wallBox(s, u, [0.12, 0.18], [1.64, 1.68], [0.145, 0.16], "glow")
-        wallBox(s, u, [-0.04, 0.04], [1.8, B.h - 0.2], [0.03, 0.09], "rail")
+        wallBox(s, u, [-0.22, 0.22], [1.19, 1.76], [0.13, 0.145], "grey")
+        wallBox(s, u, [0.12, 0.18], [1.64, 1.68], [0.145, 0.16], "ledA")
+        wallBox(s, u, [-0.04, 0.04], [1.8, B.h - 0.2], [0.03, 0.09], "steel")
         emit.sparks.push({ at: wallPoint(s, u + 0.1, 1.5, 0.2), s })
       } else if (kind === "vent") {
         wallBox(s, u, [-0.4, 0.4], [0.18, 0.72], [0, 0.05], "dark")
-        for (let y = 0.24; y < 0.7; y += 0.08) wallBox(s, u, [-0.36, 0.36], [y, y + 0.025], [0.04, 0.08], "metal")
+        for (let y = 0.24; y < 0.7; y += 0.08) wallBox(s, u, [-0.36, 0.36], [y, y + 0.025], [0.04, 0.08], "steel")
         emit.steam.push(wallPoint(s, u, 0.5, 0.25))
       } else if (kind === "screen") {
         wallBox(s, u, [-0.47, 0.47], [1.28, 1.92], [0, 0.07], "dark")
-        flat(new THREE.PlaneGeometry(0.84, 0.52), screenMat, s, u, 1.6, 0.072)
+        k.at(...wallPoint(s, u, 1.6, 0.074), facing(s), () => {
+          k.pic(SCREENS[Math.floor(rnd() * SCREENS.length)], 0, 0, 0, 0.86, 0.5, 1.4)
+          k.light(0, 0, 0.3, [0.45, 0.85, 1], 0.35, 2.6)
+        })
       } else if (kind === "cabinet") {
         wallBox(s, u, [-0.2, 0.2], [0.95, 1.6], [0, 0.17], "red")
-        wallBox(s, u, [-0.14, 0.14], [1.3, 1.52], [0.17, 0.18], "metal")
+        wallBox(s, u, [-0.14, 0.14], [1.3, 1.52], [0.17, 0.18], "white")
       } else if (kind === "cables") {
         const y = B.h - 0.7 - rnd() * 0.6
-        for (let k = 0; k < 3; k++) {
-          const sag = 0.25 + k * 0.12
-          const pts = [-0.8, -0.4, 0, 0.4, 0.8].map((a) => new THREE.Vector3(...wallPoint(s, u + a, y - sag * (1 - (a / 0.8) ** 2) - k * 0.04, 0.06 + k * 0.03)))
-          group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.018, 5), mats.dark))
+        for (let k2 = 0; k2 < 3; k2++) {
+          const sag = 0.25 + k2 * 0.12
+          const pts = [-0.8, -0.4, 0, 0.4, 0.8].map((a) => new THREE.Vector3(...wallPoint(s, u + a, y - sag * (1 - (a / 0.8) ** 2) - k2 * 0.04, 0.08 + k2 * 0.03)))
+          k.tube(["rubber", "rubber", "red"][k2], pts.map((p) => p.toArray()), 0.018, { div: 12, seg: 5 })
         }
-        wallBox(s, u, [-0.85, -0.75], [y - 0.05, y + 0.05], [0, 0.1], "metal")
-        wallBox(s, u, [0.75, 0.85], [y - 0.05, y + 0.05], [0, 0.1], "metal")
+        wallBox(s, u, [-0.85, -0.75], [y - 0.05, y + 0.05], [0, 0.1], "steel")
+        wallBox(s, u, [0.75, 0.85], [y - 0.05, y + 0.05], [0, 0.1], "steel")
       } else if (kind === "stencil") {
-        flat(new THREE.PlaneGeometry(1.5, 0.75), stencilMat, s, u, 2.15, 0.01)
+        flat(new THREE.PlaneGeometry(1.5, 0.75), stencilMat, s, u, 2.15, 0.036)
       }
     }
   }
@@ -195,38 +148,11 @@ export function dressKit({ level, th, B, q, group, mats, glowMat, tickers, sides
       runs(s, (u) => wallBehind(s, u, ty) && !solidAt(solids, wallPoint(s, u, ty, 0.2)), 1.5, (start, len) => {
         const mid = start + len / 2
         const run = [-len / 2 + 0.05, len / 2 - 0.05]
-        wallBox(s, mid, run, [ty, ty + 0.02], [0.05, 0.38], "metal")
-        wallBox(s, mid, run, [ty, ty + 0.09], [0.36, 0.38], "metal")
-        for (let k = 0; k < 3; k++) wallBox(s, mid, run, [ty + 0.02, ty + 0.06 + k * 0.012], [0.08 + k * 0.09, 0.15 + k * 0.09], "dark")
-        for (let a = start + 0.4; a < start + len - 0.3; a += 1.5) wallBox(s, a, [-0.03, 0.03], [ty - 0.12, ty], [0, 0.38], "rail")
+        wallBox(s, mid, run, [ty, ty + 0.02], [0.05, 0.38], "steel")
+        wallBox(s, mid, run, [ty, ty + 0.09], [0.36, 0.38], "steel")
+        for (let c = 0; c < 3; c++) wallBox(s, mid, run, [ty + 0.02, ty + 0.06 + c * 0.012], [0.08 + c * 0.09, 0.15 + c * 0.09], c === 1 ? "orange" : "rubber")
+        for (let a = start + 0.4; a < start + len - 0.3; a += 1.5) wallBox(s, a, [-0.03, 0.03], [ty - 0.12, ty], [0, 0.38], "steel")
       })
-  }
-
-  const redMat = new THREE.MeshStandardMaterial({ color: 0x8c1d18, roughness: 0.55, metalness: 0.3 })
-  const bucketMat = { metal: mats.metal, dark: mats.dark, rail: mats.rail, red: redMat, glow: glowMat(th.glow, 3) }
-  for (const [k, list] of Object.entries(buckets)) {
-    if (!list.length) continue
-    const m = new THREE.Mesh(boxesGeometry(list, 1), bucketMat[k])
-    m.receiveShadow = true
-    group.add(m)
-  }
-
-  // ---- floor stripes in front of every door at floor level ----
-  const stripeMat = new THREE.MeshStandardMaterial({ map: hazardTexture(), transparent: true, roughness: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })
-  for (const d of level.doors) {
-    const [x0, y0, z0, x1, , z1] = d.box
-    if (y0 > 0.05) continue
-    const alongX = x1 - x0 > z1 - z0
-    const cx = (x0 + x1) / 2
-    const cz = (z0 + z1) / 2
-    for (const side of [-1, 1]) {
-      const p = alongX ? [cx, 0.004, cz + side * 0.55] : [cx + side * 0.55, 0.004, cz]
-      if (solidAt(solids, [p[0], 0.2, p[2]])) continue
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(x1 - x0, z1 - z0) + 0.2, 0.32), stripeMat)
-      m.rotation.set(-Math.PI / 2, 0, alongX ? 0 : Math.PI / 2)
-      m.position.set(...p)
-      group.add(m)
-    }
   }
 
   // ---- ice: icicles under the ceiling, frost up the walls, crust in the corners ----

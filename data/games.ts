@@ -23,12 +23,12 @@ export const GAMES: Game[] = [
   {
     id: "loopback",
     title: "LOOPBACK",
-    kind: { en: "3D story puzzle · 20–30 min", tr: "3B hikâyeli bulmaca · 20–30 dk" },
+    kind: { en: "3D story puzzle · 20 rooms", tr: "3B hikâyeli bulmaca · 20 oda" },
     pitch: {
       en: "Defne wakes in a research station under a frozen lake. Record a take and your past self replays it as a hologram: solve each room with your own echoes, then decide who gets to leave.",
       tr: "Defne, donmuş bir gölün altındaki araştırma istasyonunda uyanır. Bir kayıt al, geçmişteki sen onu hologram olarak yeniden oynasın: her odayı kendi yankılarınla çöz, sonra kimin gideceğine karar ver.",
     },
-    meta: { en: "three.js · synthesized score · one 0.9 MB file", tr: "three.js · sentezlenmiş müzik · tek 0,9 MB dosya" },
+    meta: { en: "three.js · synthesized score · one 1.5 MB file", tr: "three.js · sentezlenmiş müzik · tek 1,5 MB dosya" },
     cover: "/games/covers/loopback.webp",
     still: "/games/covers/loopback-play.webp",
     desktopFirst: true,

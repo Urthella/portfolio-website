@@ -38,8 +38,6 @@ import { ao } from "three/addons/tsl/display/GTAONode.js"
 import { ssr } from "three/addons/tsl/display/SSRNode.js"
 import { traa } from "three/addons/tsl/display/TRAANode.js"
 
-const Q = { low: 0, medium: 1, high: 2, ultra: 3 }
-
 /** One set of knobs shared by every pipeline (title and game), so main.js sets them once a frame. */
 export const grade = {
   uTime: uniform(0),
@@ -47,7 +45,7 @@ export const grade = {
   uHit: uniform(0),
   uFade: uniform(0),
   uVignette: uniform(1),
-  uGrain: uniform(0.035),
+  uGrain: uniform(0.022),
   uLift: uniform(new THREE.Color(0, 0, 0)),
   uGain: uniform(new THREE.Color(1, 1, 1)),
   uSat: uniform(1),
@@ -68,8 +66,11 @@ export function setAtmosphere(fog, lamp, density) {
 
 const hash = (p) => fract(sin(dot(p, vec2(12.9898, 78.233))).mul(43758.5453))
 
-/** Where water stands on a floor, 0..1, from world xz. The floor material and the reflections share it. */
-export const puddles = (xz) => smoothstep(0.18, 0.32, mx_noise_float(xz.mul(0.42)).add(mx_noise_float(xz.mul(1.7)).mul(0.25)))
+/** Where water stands on a floor, 0..1, from world xz: none in a dry room, plenty in the well. The floor material and the reflections share it. */
+export const puddles = (xz) => {
+  const edge = mix(0.85, 0.22, smoothstep(0.25, 0.85, grade.uWet))
+  return smoothstep(edge, edge.add(0.07), mx_noise_float(xz.mul(0.5)).add(mx_noise_float(xz.mul(1.9)).mul(0.2)))
+}
 
 /** Floors (normals facing up) take reflections; puddles, found by world-space noise, take them fully. */
 const wetness = (depth, normalView, cam) => {
@@ -81,11 +82,13 @@ const wetness = (depth, normalView, cam) => {
 }
 
 /**
+ * f: the graphics knobs in force ({ ao, ssr, bloom, aa, detail }, see gfx.js).
  * opts.reflect / opts.occlude switch SSR and AO off for scenes that do not want them (the title has a mirror lake).
  * Returns { render(), dispose() }.
  */
-export function makePost(renderer, scene, camera, quality, { reflect = true, occlude = true } = {}) {
-  const q = Q[quality]
+export function makePost(renderer, scene, camera, f, { reflect = true, occlude = true } = {}) {
+  const useAo = f.ao && occlude
+  const useSsr = f.ssr && reflect
   const pipeline = new THREE.RenderPipeline(renderer)
   pipeline.outputColorTransform = false
   const disposables = []
@@ -102,11 +105,11 @@ export function makePost(renderer, scene, camera, quality, { reflect = true, occ
   // ?view=ao|ssr|wet|glow shows one buffer instead of the frame
   const view = new URLSearchParams(location.search).get("view")
   let debugView = view === "glow" ? glow : null
-  const needNormals = q >= 2 && (occlude || (reflect && q >= 3))
+  const needNormals = useAo || useSsr
   // camera nodes in a post pass mean the fullscreen quad's camera; these follow the scene's
   const cam = { projInv: uniform(camera.projectionMatrixInverse), world: uniform(camera.matrixWorld) }
   const normal = needNormals ? sample((uv) => getNormalFromDepth(uv, depth.value, cam.projInv)) : null
-  if (q >= 2 && occlude) {
+  if (useAo) {
     const aoPass = ao(depth, null, camera)
     aoPass.resolutionScale = 0.5
     aoPass.radius.value = 0.6
@@ -118,7 +121,7 @@ export function makePost(renderer, scene, camera, quality, { reflect = true, occ
     hdr = color.sub(glow).mul(k).add(glow)
     if (view === "ao") debugView = vec3(k)
   }
-  if (q >= 3 && reflect) {
+  if (useSsr) {
     const ssrPass = ssr(color, depth, normal, { camera, reflectNonMetals: true })
     ssrPass.resolutionScale = 0.5
     ssrPass.maxDistance.value = 24
@@ -131,15 +134,15 @@ export function makePost(renderer, scene, camera, quality, { reflect = true, occ
     if (view === "ssr") debugView = r.rgb
     if (view === "wet") debugView = vec3(wet)
   }
-  if (q >= 2) {
+  if (f.aa === 2) {
     const t = traa(hdr, depth, vel, camera)
     disposables.push(t)
     hdr = t
   }
-  if (q >= 1) {
+  if (f.bloom) {
     // bloom only from what glows: the emissive target, plus anything the lights drive past white
     const src = glow.rgb.add(max(color.rgb.sub(2.6), 0).mul(0.5))
-    const b = bloom(src, 1, q >= 2 ? 0.55 : 0.4, 0)
+    const b = bloom(src, 1, f.detail === "low" || f.detail === "medium" ? 0.4 : 0.55, 0)
     disposables.push(b)
     hdr = vec4(hdr.rgb.add(b.rgb.mul(0.55)), 1)
   }
@@ -170,7 +173,7 @@ export function makePost(renderer, scene, camera, quality, { reflect = true, occ
     col = col.mul(float(1).sub(U.uRewind.mul(0.15).mul(step(0.5, fract(uv.y.mul(240))))))
     return vec4(col.mul(float(1).sub(U.uFade)), 1)
   })()
-  if (q === 1) out = fxaa(out)
+  if (f.aa === 1) out = fxaa(out)
   pipeline.outputNode = debugView ? vec4(debugView.rgb, 1) : out
 
   return {

@@ -30,6 +30,11 @@ export function initAudio() {
   return ctx.resume()
 }
 
+/** Silence everything while the app is in the background, and pick up where it left off. */
+export function suspend(on) {
+  if (ctx) on ? ctx.suspend() : ctx.resume()
+}
+
 export function setVolume(v, m) {
   settings.volume = v
   settings.music = m
@@ -186,6 +191,11 @@ export const sfx = {
   },
   exit() {
     for (let i = 0; i < 4; i++) voice({ type: "triangle", freq: [523, 659, 784, 1046][i], dur: 1.4, vol: 0.05, attack: 0.02, at: i * 0.09, wet: 0.8 })
+  },
+  // a crew light: a slow chord breathing upward, very wet. Someone remembered
+  light() {
+    for (const [i, f] of [587, 740, 880, 1175].entries()) voice({ type: "sine", freq: f, dur: 2.2, vol: 0.045, attack: 0.08, at: i * 0.12, wet: 0.9 })
+    voice({ type: "noise", dur: 1.6, vol: 0.02, attack: 0.3, filter: { type: "highpass", freq: 5000 }, wet: 0.8 })
   },
   noPort() {
     voice({ type: "square", freq: 220, dur: 0.12, vol: 0.05, filter: { freq: 900 }, wet: 0.2 })

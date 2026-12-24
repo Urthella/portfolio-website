@@ -3,7 +3,7 @@
 // body leans into speed and turns; the pack and the helmet hose lag behind on springs.
 import * as THREE from "three"
 
-import { BONE_INDEX, BONES, bodyGeometry } from "./body.js"
+import { BONE_INDEX, BONES } from "./body.js"
 
 const V = () => new THREE.Vector3()
 const UP = new THREE.Vector3(0, 1, 0)
@@ -15,6 +15,7 @@ const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt))
 const smooth = (u) => u * u * (3 - 2 * u)
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const rest = (name) => new THREE.Vector3(...BONES[BONE_INDEX[name]].rest)
+const WRIST_T = 2.6 // seconds she spends reading her wrist
 
 /** A critically damped spring { x, v } pulled towards target with stiffness k. */
 function spring(s, target, k, dt) {
@@ -69,25 +70,6 @@ const LIMB_REST = Object.fromEntries(
   ]),
 )
 const HIP_Y = 0.92 // a touch under the rest height, so standing knees are soft, not locked
-
-/* ---------- gear ---------- */
-function rounded(w, h, d, r) {
-  const s = new THREE.Shape()
-  const x = -w / 2
-  const y = -h / 2
-  s.moveTo(x + r, y)
-  s.lineTo(x + w - r, y)
-  s.quadraticCurveTo(x + w, y, x + w, y + r)
-  s.lineTo(x + w, y + h - r)
-  s.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
-  s.lineTo(x + r, y + h)
-  s.quadraticCurveTo(x, y + h, x, y + h - r)
-  s.lineTo(x, y + r)
-  s.quadraticCurveTo(x, y, x + r, y)
-  const g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * r, bevelEnabled: true, bevelThickness: r, bevelSize: r * 0.9, bevelSegments: 3, curveSegments: 4 })
-  g.translate(0, 0, -(d - 2 * r) / 2)
-  return g
-}
 
 /** A hose that sags between two points: a verlet rope, re-skinned as a tube every frame. */
 function hose(radius, mat) {
@@ -147,10 +129,10 @@ function hose(radius, mat) {
 }
 
 /**
- * mats: { body, suit, dark, accent, visor, glow }. withHose: the helmet hose (Defne and copies of her).
- * cell: mesh resolution of the body; coarser on weak machines.
+ * geometry: a skinned character (gear.js, crew.js): body and gear in one mesh, one draw.
+ * mats: { body, dark }: body paints all of it (suit.js), dark the hose. withHose: the helmet hose.
  */
-export function makeRig(mats, { withHose = false, cell } = {}) {
+export function makeRig(geometry, mats, { withHose = false } = {}) {
   const root = new THREE.Group()
   const bones = BONES.map((b) => Object.assign(new THREE.Bone(), { name: b.name }))
   BONES.forEach((b, i) => {
@@ -159,41 +141,13 @@ export function makeRig(mats, { withHose = false, cell } = {}) {
     ;(b.parent ? bones[BONE_INDEX[b.parent]] : root).add(bones[i])
   })
   root.updateMatrixWorld(true)
-  const body = new THREE.SkinnedMesh(bodyGeometry(cell), mats.body)
+  const body = new THREE.SkinnedMesh(geometry, mats.body)
   body.castShadow = true
   body.frustumCulled = false
   root.add(body)
   body.bind(new THREE.Skeleton(bones))
   const B = Object.fromEntries(bones.map((b) => [b.name, b]))
 
-  const parts = []
-  const add = (parent, geo, slot, x = 0, y = 0, z = 0) => {
-    const m = new THREE.Mesh(geo, mats[slot])
-    m.position.set(x, y, z)
-    m.castShadow = true
-    m.userData.slot = slot
-    parent.add(m)
-    parts.push(m)
-    return m
-  }
-  const helmet = new THREE.Group()
-  helmet.position.set(0, 0.04, 0.005)
-  B.head.add(helmet)
-  add(helmet, new THREE.SphereGeometry(0.158, 32, 24), "suit").scale.set(1, 1.04, 1.02)
-  // the visor: a band of a slightly larger sphere across the face (+Z)
-  add(helmet, new THREE.SphereGeometry(0.161, 32, 12, Math.PI * 0.2, Math.PI * 0.6, Math.PI * 0.27, Math.PI * 0.32), "visor").scale.set(1, 1.04, 1.03)
-  add(helmet, new THREE.TorusGeometry(0.105, 0.024, 10, 28), "dark", 0, -0.13, 0).rotation.x = Math.PI / 2
-  add(helmet, new THREE.BoxGeometry(0.024, 0.05, 0.05), "dark", 0.155, 0.01, 0)
-  add(helmet, new THREE.BoxGeometry(0.012, 0.026, 0.03), "glow", 0.168, 0.012, 0.012)
-  add(helmet, new THREE.CylinderGeometry(0.004, 0.006, 0.16, 5), "dark", -0.1, 0.17, -0.07).rotation.z = 0.25
-  const pack = new THREE.Group()
-  pack.position.set(0, 0.08, -0.17)
-  B.chest.add(pack)
-  add(pack, rounded(0.3, 0.38, 0.15, 0.05), "dark", 0, 0, -0.03)
-  add(pack, new THREE.BoxGeometry(0.2, 0.022, 0.01), "glow", 0, 0.08, -0.111)
-  add(pack, new THREE.BoxGeometry(0.2, 0.022, 0.01), "glow", 0, 0.03, -0.111)
-  add(pack, new THREE.CylinderGeometry(0.045, 0.045, 0.32, 14), "suit", 0.17, -0.01, -0.03)
-  add(pack, new THREE.BoxGeometry(0.33, 0.04, 0.17), "accent", 0, -0.17, -0.03)
   const tube = withHose ? hose(0.014, mats.dark) : null
   if (tube) root.add(tube)
 
@@ -218,21 +172,22 @@ export function makeRig(mats, { withHose = false, cell } = {}) {
     packZ: { x: 0, v: 0 },
     look: { yaw: 0, pitch: 0 },
     idle: 0,
+    wrist: 0,
     glance: 0,
     glanceAt: 0,
     shiver: 0,
+    jaw: 0,
+    gest: 0,
+    blink: 0,
+    blinkAt: 2,
     hands: { L: { k: 0, at: V() }, R: { k: 0, at: V() } },
   }
 
-  const rig = { root, bones: B, body, parts, helmet, pack, hose: tube, st, mats, onStep: null }
+  const rig = { root, bones: B, body, hose: tube, st, mats, onStep: null }
   /** Swap everything to one material (hologram, ice), or back to the suit with null. */
   rig.wear = (mat) => {
     body.material = mat ?? mats.body
     body.castShadow = !mat
-    for (const m of parts) {
-      m.material = mat ?? mats[m.userData.slot]
-      m.castShadow = !mat
-    }
     if (tube) {
       tube.material = mat ?? mats.dark
       tube.castShadow = !mat
@@ -299,7 +254,8 @@ function startSwing(f, T, root) {
 
 /**
  * Pose a rig for this frame. s: { p: [x,y,z] feet, yaw, grounded, look?: Vector3 world point to look at,
- * reach?: Vector3 world point her right hand goes to, carry?: Vector3 centre of what she holds in both hands }.
+ * reach?: Vector3 world point her right hand goes to, carry?: Vector3 centre of what she holds in both hands,
+ * talk?: 0..1 how loudly she is speaking }.
  * Velocity and acceleration come from p over time.
  */
 export function animate(rig, s, dt, t) {
@@ -454,6 +410,18 @@ export function animate(rig, s, dt, t) {
   B.neck.rotation.set(st.look.pitch * 0.4 - st.pitch.x * 0.45, st.look.yaw * 0.4 + hipYaw * 0.4, -st.roll.x * 0.4)
   B.head.rotation.set(st.look.pitch * 0.6 - st.pitch.x * 0.45, st.look.yaw * 0.6, -st.roll.x * 0.4)
 
+  /* the face: the jaw follows the voice, the eyes lead the head, a blink every few seconds and with every big turn */
+  const syllable = s.talk ? s.talk * (0.35 + 0.65 * Math.abs(Math.sin(t * 11.3) * Math.sin(t * 6.1 + 1))) : 0
+  st.jaw = damp(st.jaw, syllable, 22, dt)
+  B.jaw.rotation.x = st.jaw * 0.2
+  if (t > st.blinkAt || t < st.blinkAt - 8) {
+    st.blink = 0.16
+    st.blinkAt = t + 1.6 + Math.abs(Math.sin(t * 5.7)) * 3.6
+  }
+  st.blink = Math.max(0, st.blink - dt)
+  B.lids.rotation.x = Math.sin((Math.min(1, st.blink / 0.16)) * Math.PI) * 0.85 + 0.1 + st.look.pitch * 0.25
+  B.eyes.rotation.set(clamp(lookPitch - st.look.pitch, -0.2, 0.2) * 0.8 + Math.sin(t * 0.9) * 0.015, clamp(lookYaw - st.look.yaw, -0.4, 0.4) * 0.8 + Math.sin(Math.floor(t * 0.8) * 7.3) * 0.05, 0)
+
   /* arms: swing against the legs, elbows bend more as she runs, up and out in the air */
   const amp = (0.12 + 0.5 * Math.min(1, speed / 4)) * swingK
   const elbow = 0.25 + 0.2 * walkK + 1.0 * runK
@@ -464,6 +432,33 @@ export function animate(rig, s, dt, t) {
     B[`forearm${S}`].rotation.set(-elbow - airUp * 0.3, 0, 0)
     B[`clav${S}`].rotation.set(0, 0, sgn * breathe * 0.012)
     B[`hand${S}`].rotation.set(-0.1 - 0.3 * runK, 0, 0)
+  }
+  /* idle: now and then she raises her left forearm and reads the display on it */
+  if (st.idle > 7 && st.wrist <= 0 && !s.carry && !s.look && Math.sin(t * 0.17 + root.id * 1.7) > 0.996) st.wrist = WRIST_T
+  st.wrist = st.idle > 0 && !s.carry ? Math.max(0, st.wrist - dt) : 0
+  const wk = smooth(clamp(Math.min(st.wrist, WRIST_T - st.wrist) * 3, 0, 1))
+  if (wk > 0) {
+    const mixTo = (r, x, y, z) => r.set(r.x + (x - r.x) * wk, r.y + (y - r.y) * wk, r.z + (z - r.z) * wk)
+    // Euler XYZ applies z first: z swings the forearm across the chest, then x lifts it, display up to her face
+    mixTo(B.upperArmL.rotation, -0.8, 0, -0.15)
+    mixTo(B.forearmL.rotation, -1.5, 0, -0.9)
+    mixTo(B.handL.rotation, 0.1, 0, 0)
+    B.neck.rotation.x += 0.25 * wk
+    B.head.rotation.x += 0.3 * wk
+    B.head.rotation.y += 0.3 * wk
+  }
+  /* talking with her hands: the forearms come up and move with the words, one more than the other */
+  st.gest = damp(st.gest, s.talk && !s.carry && !moving && !st.air ? Math.min(1, s.talk) : 0, 4, dt)
+  if (st.gest > 0.01) {
+    for (const [S, sgn, ph] of [["L", 1, 0], ["R", -1, 2.1]]) {
+      const w = st.gest * (0.55 + 0.45 * Math.sin(t * 1.3 + ph + root.id))
+      B[`upperArm${S}`].rotation.x -= w * 0.35
+      B[`forearm${S}`].rotation.x -= w * (0.95 + 0.25 * Math.sin(t * 3.7 + ph))
+      B[`forearm${S}`].rotation.z -= sgn * w * 0.35
+      B[`hand${S}`].rotation.x -= w * 0.3 * Math.sin(t * 4.3 + ph)
+    }
+    B.chest.rotation.y += Math.sin(t * 1.1 + root.id) * 0.05 * st.gest
+    B.head.rotation.x += Math.sin(t * 2.7 + root.id) * 0.06 * st.gest
   }
   root.updateMatrixWorld(true)
 
@@ -505,18 +500,21 @@ export function animate(rig, s, dt, t) {
     setWorld(B[`thigh${S}`], _wq)
     aim(LIMB_REST[S].shin, _d.subVectors(_b, _knee), _pole, _wq)
     setWorld(B[`shin${S}`], _wq)
-    _e.set(f.pitch, st.yaw, 0, "YXZ")
+    // an ankle only bends so far: a foot kicked up behind her goes with the shin
+    _c.subVectors(_b, _knee).applyQuaternion(_face)
+    const shin = Math.atan2(-_c.z, -_c.y)
+    _e.set(clamp(f.pitch, shin - 0.6, shin + 0.7), st.yaw, 0, "YXZ")
     setWorld(B[`foot${S}`], _wq.setFromEuler(_e))
   })
 
   /* the pack lags behind the chest; the hose hangs from pack to helmet */
   spring(st.packX, clamp(accL.z * 0.012, -0.2, 0.2), 140, dt)
   spring(st.packZ, clamp(-accL.x * 0.01, -0.2, 0.2), 140, dt)
-  rig.pack.rotation.set(st.packX.x, 0, st.packZ.x)
+  B.pack.rotation.set(st.packX.x, 0, st.packZ.x)
   if (rig.hose) {
-    rig.pack.updateMatrixWorld(true)
-    rig.pack.localToWorld(_b.set(0.1, 0.2, -0.05))
-    rig.helmet.localToWorld(_c.set(0.11, -0.06, -0.1))
+    B.pack.updateMatrixWorld(true)
+    B.pack.localToWorld(_b.set(0.1, 0.005, -0.03)) // the pack's top corner, on her left (bones rest unrotated: local = rest-pose offset)
+    B.head.localToWorld(_c.set(0.085, -0.012, -0.112)) // the helmet's back, low on her left
     rig.hose.userData.solve(_b, _c, dt, _toLocal.copy(root.matrixWorld).invert())
   }
 }
