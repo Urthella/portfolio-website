@@ -63,17 +63,30 @@ export const tr = {
 
   experiences: [
     {
-      role: "Kurucu / Baş Geliştirici",
+      role: "Kurucu Ortak ve Baş Geliştirici",
       org: "Okut Gitsin",
       kind: "work",
       date: "Kas 2025 - Günümüz",
       points: [
-        "Canlı yayınlı araç açık artırma platformunu uçtan uca tasarlayıp geliştirdim: veri modelinden dağıtıma",
-        "Redis ve Lua ile milisaniye seviyesinde, yarışsız teklif için atomik bir teklif motoru kurdum",
+        "Canlı yayınlı araç açık artırma platformunun (henüz açılmadı) iki geliştiricili kod tabanına liderlik ediyorum: API, web ve mobil uygulamalar",
+        "Atomik Redis Lua betikleriyle, aynı anda gelen tekliflerin birbirini ezmediği bir teklif motoru kurdum",
         "WebSocket ile gerçek zamanlı teklif ve LiveKit ile canlı video açık artırması geliştirdim",
-        "Emanet ödeme akışı (bloke, iade, temerrüt) ve IBAN doğrulaması, Helmet CSP/HSTS, rate limiting ve GitHub Actions CI/CD ekledim",
+        "Depozito akışı (bloke, iade, temerrüt), IBAN doğrulaması, Helmet CSP/HSTS ve rate limiting ekledim",
+        "500'den fazla otomatik test dosyasını lint ve tip kontrolleriyle birlikte GitHub Actions CI/CD'de çalıştırıyorum",
       ],
       stack: ["NestJS", "Next.js", "PostgreSQL", "Prisma", "Redis", "Socket.IO", "LiveKit"],
+    },
+    {
+      role: "Kurucu ve Geliştirici",
+      org: "Penpick",
+      kind: "work",
+      date: "May 2026 - Günümüz",
+      points: [
+        "Kalem koleksiyoncuları için bir pazaryerini (henüz açılmadı) tek başıma geliştiriyorum: ortak backend üzerinde Next.js web ve React Native mobil uygulama",
+        "İlanları, süreli açık artırmaları, sepeti ve PayTR kartlı ödemeyi geliştirdim",
+        "38 PostgreSQL şema migration'ını yayına aldım",
+      ],
+      stack: ["Next.js", "TypeScript", "PostgreSQL", "Prisma", "React Native"],
     },
     {
       role: "Yapay Zeka Eğitmeni (Sözleşmeli)",
@@ -90,7 +103,7 @@ export const tr = {
       stack: ["LLM değerlendirme", "Prompt mühendisliği", "Rubric tasarımı", "Bağlam mühendisliği"],
     },
     {
-      role: "DevOps ve Backend Geliştirici",
+      role: "Backend Geliştirici (Staj)",
       org: "Extramus",
       kind: "work",
       date: "Tem 2025 - Eyl 2025",
