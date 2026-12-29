@@ -26,7 +26,7 @@ export const tr = {
 
   aboutHero: {
     intro: [
-      "Canlı yayınlı bir açık artırma platformu ve bir İK platformunun doküman altyapısı gibi prodüksiyon sistemleri geliştiren bir bilgisayar mühendisiyim.",
+      "Canlı yayınlı bir araç açık artırma platformu ve kalem koleksiyoncuları için bir pazaryeri geliştiren bilgisayar mühendisiyim. Öncesinde bir İK platformunun doküman altyapısında çalıştım.",
       "Node, NestJS, Spring Boot ve Python ile backend'ler, atomik teklif motorlarından sagalara ve iş kuyruklarına kadar yük altında da doğru çalışan dağıtık sistemler ve gerçek veriye dayanan yapay zeka özellikleri geliştiriyorum. Hepsini Docker ve CI/CD ile yayına alıyorum.",
     ],
     sides: [
