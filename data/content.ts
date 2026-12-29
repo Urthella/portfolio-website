@@ -40,7 +40,7 @@ export const about = {
 // About block: one card per focus area (the heading joins their titles), plus quick stats.
 export const aboutHero = {
   intro: [
-    "I'm a computer engineer who ships production systems, like a live-stream auction platform and the document backend of an HR platform.",
+    "I'm a computer engineer building a live-streamed vehicle auction platform and a marketplace for pen collectors. Before that, I worked on the document backend of an HR platform.",
     "Backends in Node, NestJS, Spring Boot and Python; distributed systems that stay correct under load, from atomic bid engines to sagas and job queues; and AI features grounded in real data. Docker and CI/CD ship all of it.",
   ],
   sides: [

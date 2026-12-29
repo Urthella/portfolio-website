@@ -138,7 +138,7 @@ const en = {
   gitDate: "Date",
   commits: [
     `feat(desktop): ship ${RELEASE}`,
-    "feat: Okut Gitsin goes live, real-time auctions in production",
+    "feat: Okut Gitsin goes live soon, real-time auctions on the way",
     "fix: final final fix",
     "fix: final fix",
     "ci: make the pipeline green (attempt 14)",
@@ -270,7 +270,7 @@ const tr: typeof en = {
   gitDate: "Tarih",
   commits: [
     `feat(desktop): ${RELEASE} yayında`,
-    "feat: Okut Gitsin canlıda, gerçek zamanlı açık artırmalar üretimde",
+    "feat: Okut Gitsin yakında canlıda, gerçek zamanlı açık artırmalar yolda",
     "fix: gerçekten son düzeltme",
     "fix: son düzeltme",
     "ci: pipeline'ı yeşile çevir (14. deneme)",
