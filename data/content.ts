@@ -25,7 +25,7 @@ export const profile = {
 
 export const about = {
   bio: [
-    "Computer engineering graduate with hands-on backend and DevOps experience. Most recently I built the backend and document-management infrastructure of an HR platform at Extramus, with RBAC, secure uploads, CI/CD and containerized services.",
+    "Computer engineering graduate with backend and DevOps experience. I'm currently building Okut Gitsin, a live-streamed vehicle auction platform, and Penpick, a marketplace for pen collectors. Before that, I worked on the backend and document management of an HR platform at Extramus.",
     "I like systems that have to be correct under pressure: real-time bidding engines, secure REST APIs, message queues, and the CI/CD plus Docker plumbing that ships them. Comfortable across Node/TypeScript, Spring Boot/Java and Python.",
     "Outside the terminal I'm a long-time guitarist and a calisthenics athlete, and the discipline of both feeds back into how I build.",
   ],
