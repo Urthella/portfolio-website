@@ -86,17 +86,30 @@ export interface Experience {
 
 export const experiences: Experience[] = [
   {
-    role: "Founder / Lead Developer",
+    role: "Co-founder and Lead Developer",
     org: "Okut Gitsin",
     kind: "work",
     date: "Nov 2025 - Present",
     points: [
-      "Designed and built a live-stream vehicle auction platform end to end, from data model to deployment",
-      "Engineered an atomic bid engine on Redis and Lua for millisecond-level, race-free bidding",
+      "Lead a two-developer codebase for a live-streamed vehicle auction platform (pre-launch): API, web and mobile apps",
+      "Engineered a bid engine on atomic Redis Lua scripts, so simultaneous bids cannot overwrite each other",
       "Built real-time bidding over WebSocket and live video auctions with LiveKit",
-      "Added an escrow payment flow (held, refunded, forfeited) with IBAN verification, Helmet CSP/HSTS, rate limiting and GitHub Actions CI/CD",
+      "Added a deposit flow (held, refunded, forfeited) with IBAN verification, Helmet CSP/HSTS and rate limiting",
+      "Run 500+ automated test files with lint and type checks in GitHub Actions CI/CD",
     ],
     stack: ["NestJS", "Next.js", "PostgreSQL", "Prisma", "Redis", "Socket.IO", "LiveKit"],
+  },
+  {
+    role: "Founder and Developer",
+    org: "Penpick",
+    kind: "work",
+    date: "May 2026 - Present",
+    points: [
+      "Sole developer of a pen collectors' marketplace (pre-launch): Next.js web app and React Native app on a shared backend",
+      "Built listings, timed auctions, cart and PayTR card payments",
+      "Shipped 38 PostgreSQL schema migrations",
+    ],
+    stack: ["Next.js", "TypeScript", "PostgreSQL", "Prisma", "React Native"],
   },
   {
     role: "AI Trainer (Contract)",
@@ -113,7 +126,7 @@ export const experiences: Experience[] = [
     stack: ["LLM evaluation", "Prompt engineering", "Rubric design", "Context engineering"],
   },
   {
-    role: "DevOps & Backend Developer",
+    role: "Backend Developer (Internship)",
     org: "Extramus",
     kind: "work",
     date: "Jul 2025 - Sep 2025",
