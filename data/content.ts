@@ -178,7 +178,7 @@ export const skillGroups: { label: string; items: string[] }[] = [
   { label: "Security & Realtime", items: ["OWASP", "Wireshark", "Burp Suite", "WebSocket", "LiveKit"] },
 ]
 
-// Same list as the CV (resume/cv.html). Names are proper nouns, so one copy serves both languages;
+// Full list; the CV (resume/cv.html) shows a selection. Names are proper nouns, so one copy serves both languages;
 // date is YYYY-MM (typed, so "Nov 2026" won't compile) and gets its month name from the active language.
 export const certifications: { issuer: string; names: string[]; date: `${number}-${number}` }[] = [
   {
